@@ -131,7 +131,8 @@ button:focus-visible,a:focus-visible,select:focus-visible,input:focus-visible,[t
 .st-row{display:flex;align-items:center;gap:6px;margin:6px 0}
 .st-lab{width:96px;display:flex;flex-direction:column;flex-shrink:0}
 .st-lab label{font-size:12px}
-.st-row input[type=time]{width:110px;min-height:36px;box-sizing:border-box}
+.st-row input[type=time],.st-row input[type=number]{width:110px;min-height:36px;box-sizing:border-box}
+.st-row>span:not(.st-def){font-size:12px;color:#888}
 .st-def{font-size:10px;color:#aaa;white-space:nowrap}
 .legend{align-items:center}
 .lp-edit{border:1px dashed #888;background:transparent;color:inherit;cursor:pointer;font:inherit;font-size:11px;padding:6px 10px;min-height:32px}
@@ -776,7 +777,7 @@ body.dark .kv-badge-none{background:rgba(255,255,255,.06);color:#666;border-colo
     <span class="lpill lp-ruf" id="leg-ruf" data-i18n="legOnCall">On-call</span>
     <span class="lpill lp-callin" id="leg-callin" data-i18n="legCallin">Rufeinsatz</span>
     <button type="button" class="lpill lp-edit" id="leg-edit" onclick="goToShiftTimes()" data-i18n="btnEditTimes">\u270e Edit times</button>
-    <span style="font-size:10px;color:#aaa;margin-left:2px"><span data-i18n="otLabel">OT</span>: <span style="color:#ef9f27">●</span>&gt;48h <span style="color:#e24b4a">●</span>&gt;60h</span>
+    <span style="font-size:10px;color:#aaa;margin-left:2px"><span data-i18n="otLabel">OT</span>: <span style="color:#ef9f27">●</span><span id="ot-leg-start">&gt;48h</span> <span style="color:#e24b4a">●</span><span id="ot-leg-max">&gt;60h</span></span>
   </div>
   <div class="week-bar" id="week-bar"></div>
   <div id="past-month-banner" style="display:none;font-size:10px;color:#854f0b;background:#fff8e8;border:.5px solid #fac775;border-radius:6px;padding:4px 10px;margin-bottom:6px">📅 Viewing past month — figures are historical estimates</div>
@@ -1431,6 +1432,12 @@ body.dark .kv-badge-none{background:rgba(255,255,255,.06);color:#666;border-colo
       <div class="st-row"><div class="st-lab"><label for="st-hol-s" data-i18n="shHol">Holiday</label><span class="st-def" id="st-hol-d"></span></div><input type="time" id="st-hol-s" onchange="saveSettings();renderAll()"><span>–</span><input type="time" id="st-hol-e" onchange="saveSettings();renderAll()"></div>
         <button class="mbtn" type="button" style="margin-top:6px" onclick="resetShiftTimes()" data-i18n="btnResetTimes">Use sector defaults</button>
         <div style="font-size:10px;color:#aaa;margin-top:3px;line-height:1.5" data-i18n="setShiftTimesHint">Set both start and end to override; leave empty to use your sector's default (shown in grey). Shifts you already entered keep their own times.</div>
+      </div>
+      <div style="margin-bottom:10px" id="ot-limits-box">
+        <div style="font-size:11px;color:#888;margin-bottom:3px" data-i18n="setOtLimits">Weekly hours markers</div>
+        <div class="st-row"><div class="st-lab"><label for="ot-start" data-i18n="otStartLbl">Overtime from</label><span class="st-def">(48 h)</span></div><input type="number" id="ot-start" min="10" max="80" step="0.5" placeholder="48" onchange="saveSettings();renderAll()"><span>h / week</span></div>
+        <div class="st-row"><div class="st-lab"><label for="ot-max" data-i18n="otMaxLbl">Red marker from</label><span class="st-def">(60 h)</span></div><input type="number" id="ot-max" min="11" max="100" step="0.5" placeholder="60" onchange="saveSettings();renderAll()"><span>h / week</span></div>
+        <div style="font-size:10px;color:#aaa;margin-top:3px;line-height:1.5" data-i18n="setOtLimitsHint">Weeks above the first value get an amber marker and their extra hours count in the overtime ledger; above the second value the marker turns red. Leave empty for 48 and 60. Set the first value to your contract hours if overtime starts there.</div>
       </div>
       <div style="margin-bottom:8px">
         <label for="work-pct" style="font-size:11px;color:#888;display:block;margin-bottom:3px" data-i18n="setWorkPct">Employment level (% of full time)</label>
@@ -2360,7 +2367,7 @@ function avRate(monthlyGross){
 var LAST_ERROR='';
 window.addEventListener('error',function(e){try{LAST_ERROR=_redactErr(e.message||'error')+' @'+(e.lineno||'?')+':'+(e.colno||'?');}catch(x){} try{_boundary(e.message);}catch(x){}});
 window.addEventListener('unhandledrejection',function(e){try{LAST_ERROR='promise: '+_redactErr((e.reason&&e.reason.message)||e.reason||'');}catch(x){}});
-var APP_VERSION='1.1.2';
+var APP_VERSION='1.1.3';
 var BUILD='__BUILD__'; // replaced by the deploy action with the commit hash; the committed file keeps the placeholder
 var RATES_VERIFIED='2026-10-30';
 // Rates live in the JSON block (id="rates-json") above; each year records status, sources and fields without a recorded source.
@@ -3012,10 +3019,10 @@ function updateActualDiff(){
 var otData={}; // {mk: hoursCompedOff}
 
 function getOTAccrued(year,month){
-  // Sum all hours > 48/week in this month
+  // Sum all hours above the weekly overtime start (default 48) in this month
   var wh=getWeekHoursForMonth(year,month);
-  var ot=0;
-  Object.keys(wh).forEach(function(wn){if(wh[wn]>48)ot+=wh[wn]-48;});
+  var ot=0,t=_otStart();
+  Object.keys(wh).forEach(function(wn){if(wh[wn]>t)ot+=wh[wn]-t;});
   return Math.round(ot*10)/10;
 }
 
@@ -3406,7 +3413,7 @@ function renderCalendar(){
       var wnLabel=document.createElement('span');
       wnLabel.className='wnum';wnLabel.textContent='W'+wn;
       num.appendChild(wnLabel);
-      if(wh&&wh>48){var od=document.createElement('span');od.className='ot-dot '+(wh>60?'ot-over':'ot-warn');num.appendChild(od);}
+      if(wh&&wh>_otStart()){var od=document.createElement('span');od.className='ot-dot '+(wh>_otMax()?'ot-over':'ot-warn');num.appendChild(od);}
     }
     cell.appendChild(num);
     if(hol){var ht=document.createElement('span');ht.className='hol-tag';ht.textContent=getHolName(k);cell.appendChild(ht);}
@@ -3456,9 +3463,10 @@ function renderWeekBar(){
   var wh=getWeekHours();
   Object.keys(wh).sort().forEach(function(wn){
     var h=wh[wn];
-    var cls=h>60?'week-pill wp-over':h>48?'week-pill wp-warn':'week-pill wp-ok';
+    var _s=_otStart(),_m=_otMax();
+    var cls=h>_m?'week-pill wp-over':h>_s?'week-pill wp-warn':'week-pill wp-ok';
     var p=document.createElement('span');p.className=cls;
-    p.textContent='W'+wn+' · '+h.toFixed(1)+'h'+(h>60?' ⚠️':h>48?' △':'');
+    p.textContent='W'+wn+' · '+h.toFixed(1)+'h'+(h>_m?' ⚠️':h>_s?' △':'');
     bar.appendChild(p);
   });
 }
@@ -3984,7 +3992,7 @@ function markDirty(isDirty){
   var dot=document.getElementById('dirty-dot');
   if(dot) dot.className='sync-dirty-dot'+(isDirty?' show':'');
 }
-function _saveSettings(){try{localStorage.setItem('sp_settings',JSON.stringify({grade:document.getElementById('grade').value,thresh:document.getElementById('thresh').value,rufRate:document.getElementById('ruf-rate').value,callinMult:document.getElementById('callin-mult').value,rufWknd:document.getElementById('ruf-wknd').value,middleS:document.getElementById('middle-suppl').value,lateS:document.getElementById('late-suppl').value,hazard:document.getElementById('hazard-allow').value,szMonth1:document.getElementById('sz-month1').value,szMonth2:document.getElementById('sz-month2').value,urlaubDays:document.getElementById('urlaub-days').value,showEmployerCosts:document.getElementById('show-employer-costs').checked,brRate:document.getElementById('br-rate').value,rufSVBase:document.getElementById('ruf-sv-base').checked,salaryModel:document.getElementById('salary-model').value,wbfRate:document.getElementById('wbf-rate').value,payDay:document.getElementById('pay-day').value,workPct:document.getElementById('work-pct').value,stEarly:_stGet('early'),stMiddle:_stGet('middle'),stLate:_stGet('late'),stNight:_stGet('night'),stLong:_stGet('long'),stOn1:_stGet('on1'),stOn2:_stGet('on2'),stHol:_stGet('hol'),pendler:document.getElementById('tc-pendler').value,fambonus:document.getElementById('tc-fambonus').value,pendlerKm:document.getElementById('tc-pendler-km').value,kvPreset:document.getElementById('kv-preset').value,freeDays:getFreeDays()}));}catch(e){}}
+function _saveSettings(){try{localStorage.setItem('sp_settings',JSON.stringify({grade:document.getElementById('grade').value,thresh:document.getElementById('thresh').value,rufRate:document.getElementById('ruf-rate').value,callinMult:document.getElementById('callin-mult').value,rufWknd:document.getElementById('ruf-wknd').value,middleS:document.getElementById('middle-suppl').value,lateS:document.getElementById('late-suppl').value,hazard:document.getElementById('hazard-allow').value,szMonth1:document.getElementById('sz-month1').value,szMonth2:document.getElementById('sz-month2').value,urlaubDays:document.getElementById('urlaub-days').value,showEmployerCosts:document.getElementById('show-employer-costs').checked,brRate:document.getElementById('br-rate').value,rufSVBase:document.getElementById('ruf-sv-base').checked,salaryModel:document.getElementById('salary-model').value,wbfRate:document.getElementById('wbf-rate').value,payDay:document.getElementById('pay-day').value,workPct:document.getElementById('work-pct').value,stEarly:_stGet('early'),stMiddle:_stGet('middle'),stLate:_stGet('late'),stNight:_stGet('night'),stLong:_stGet('long'),stOn1:_stGet('on1'),stOn2:_stGet('on2'),stHol:_stGet('hol'),otStart:document.getElementById('ot-start').value,otMax:document.getElementById('ot-max').value,pendler:document.getElementById('tc-pendler').value,fambonus:document.getElementById('tc-fambonus').value,pendlerKm:document.getElementById('tc-pendler-km').value,kvPreset:document.getElementById('kv-preset').value,freeDays:getFreeDays()}));}catch(e){}}
 function saveSettings(){
   var prev=null,now=null;
   try{prev=localStorage.getItem('sp_settings');}catch(e){}
@@ -4023,6 +4031,8 @@ function loadData(){
       if(c.payDay!=null)document.getElementById('pay-day').value=c.payDay;
       if(c.workPct!=null)document.getElementById('work-pct').value=c.workPct;
       _stSet(c);
+      if(c.otStart!=null)document.getElementById('ot-start').value=c.otStart;
+      if(c.otMax!=null)document.getElementById('ot-max').value=c.otMax;
       if(c.pendler!=null)document.getElementById('tc-pendler').value=c.pendler;
       if(c.fambonus!=null)document.getElementById('tc-fambonus').value=c.fambonus;
       if(c.pendlerKm!=null)document.getElementById('tc-pendler-km').value=c.pendlerKm;
@@ -4225,7 +4235,7 @@ async function repoGetFile(pat,repo,branch){
 
 // ═══ WHAT IS BACKED UP ═══
 // Data + settings + templates/cards/corrections + display preferences. NEVER the GitHub token or the sync password.
-var SETTINGS_KEYS=['grade','thresh','rufRate','callinMult','rufWknd','middleS','lateS','hazard','szMonth1','szMonth2','urlaubDays','showEmployerCosts','brRate','rufSVBase','salaryModel','wbfRate','payDay','workPct','stEarly','stMiddle','stLate','stNight','stLong','stOn1','stOn2','stHol','pendler','fambonus','pendlerKm','kvPreset','freeDays'];
+var SETTINGS_KEYS=['grade','thresh','rufRate','callinMult','rufWknd','middleS','lateS','hazard','szMonth1','szMonth2','urlaubDays','showEmployerCosts','brRate','rufSVBase','salaryModel','wbfRate','payDay','workPct','stEarly','stMiddle','stLate','stNight','stLong','stOn1','stOn2','stHol','otStart','otMax','pendler','fambonus','pendlerKm','kvPreset','freeDays'];
 function sanitizeSettings(c){
   if(!c||typeof c!=='object') return null;
   var out={};
@@ -5255,6 +5265,8 @@ function renderLegend(){
   var ks=getKVShifts();
   txt('leg-early-t',_shortRange(ks.early[0],ks.early[1]));txt('leg-middle-t',_shortRange(ks.middle[0],ks.middle[1]));txt('leg-late-t',_shortRange(ks.late[0],ks.late[1]));txt('leg-night-t',_shortRange(ks.late[0],ks.late[1]));
   renderShiftTimeDefaults();
+  txt('ot-leg-start','>'+_otFmt(_otStart())+'h');txt('ot-leg-max','>'+_otFmt(_otMax())+'h');
+  var _rl=document.querySelector('[data-i18n="rlOTHours"]');if(_rl)_rl.textContent=T.rlOTHours.replace(/&gt;/g,'>').replace('{h}',_otFmt(_otStart()));
   ['leg-middle','leg-late','leg-latenight','leg-holiday'].forEach(function(id){var e=document.getElementById(id);if(e){if(L.approx)e.setAttribute('title',T.legTemplate);else e.removeAttribute('title');}});
 }
 // Round to cents, halves away from zero; the tiny epsilon makes 1.005 and 2.675 round the way decimal arithmetic does.
@@ -5376,6 +5388,10 @@ function renderShiftTimeDefaults(){
   var b=_kvBaseShifts();
   ST_KEYS.forEach(function(r){var e=document.getElementById('st-'+r[1]+'-d');if(e&&b[r[0]])e.textContent='('+b[r[0]].join('\u2013')+')';});
 }
+// ═══ Weekly hours markers: the user can move the thresholds (defaults 48 and 60 hours per week) ═══
+function _otStart(){var el=document.getElementById('ot-start'),v=el?parseFloat(el.value):NaN;return (isFinite(v)&&v>=10&&v<=80)?v:48;}
+function _otMax(){var el=document.getElementById('ot-max'),v=el?parseFloat(el.value):NaN,s=_otStart();return (isFinite(v)&&v>s&&v<=100)?v:Math.max(60,s+1);}
+function _otFmt(v){return String(+(+v).toFixed(1));}
 function _showToast(msg,duration){
   var toast=document.createElement('div');
   toast.textContent=msg;
@@ -5890,6 +5906,9 @@ function applyQuick(){
 // ═══ HOW IT WORKS (quick guide) + WHAT'S NEW (changelog) ═══
 // To release: bump APP_VERSION and PREPEND an entry to CHANGELOG (a test checks they match).
 var CHANGELOG=[
+  {v:'1.1.3',d:'2026-11',items:[
+    ['The weekly hours markers are adjustable in Settings: set where overtime starts (default 48 h) and where the marker turns red (default 60 h). The overtime ledger uses your first value.','Die Marker f\u00fcr Wochenstunden sind in den Einstellungen \u00e4nderbar: lege fest, ab wann \u00dcberstunden z\u00e4hlen (Standard 48 h) und ab wann der Marker rot wird (Standard 60 h). Das \u00dcberstundenkonto verwendet deinen ersten Wert.']
+  ]},
   {v:'1.1.2',d:'2026-11',items:[
     ['New \"Edit times\" button next to the legend and in the day dialog: it opens Settings at your shift times.','Neue Schaltfl\u00e4che \"Zeiten \u00e4ndern\" neben der Legende und im Tagesdialog: sie \u00f6ffnet die Einstellungen bei deinen Dienstzeiten.']
   ]},
@@ -6740,7 +6759,7 @@ var I18N={
     cardsEdit:'Edit cards', cardsDone:'Done',
     today:'Today', print:'🖨 Print', icalBtn:'📅 iCal', copyPrevBtn:'📋 Copy prev',
     legEarly:'Early', legMiddle:'Middle', legLate:'Late',
-    legLateNight:'Late+Night', setShiftTimes:'Shift times for the quick buttons, quick entry and legend', setShiftTimesHint:'Set both start and end to override; leave empty to use your sector\'s default (shown in grey). Shifts you already entered keep their own times.', btnResetTimes:'Use sector defaults', btnEditTimes:'\u270e Edit times', shEarly:'Early', shMiddle:'Middle', shLate:'Late', shNight:'Night', shLong:'Long', shOn1:'On-call 1', shOn2:'On-call 2', shHol:'Holiday', setWorkPct:'Employment level (% of full time)', setWorkPctHint:'100 = full time. Enter your actual monthly gross salary as printed on your payslip; hourly supplements are based on the full-time equivalent (assumption, not validated against a part-time payslip).', wizQWork:'Employment level (% of full time)', wizQWorkHint:'100 = full time. Part time: enter your actual gross salary above, as printed on your payslip.', accPartTime:'part-time {p}%: hourly basis is an assumption, not validated against a payslip', syncFormat:'The remote file uses an unsupported or unsafe encryption format.', syncBadRepo:'The repository must look like owner/repo-name.', syncBadBranch:'The branch name contains invalid characters.', syncPwShort:'The sync password needs at least 12 characters and more than a few repeated ones. It protects your encrypted backup if the repository is ever exposed.', syncPublicRepo:'This repository is public. Your encrypted backup would be visible to everyone and could be attacked offline. Make the repository private first.', syncPrivUnknown:'GitHub did not say whether this repository is private. Push anyway?', syncLegacy:'old encryption format; the next push upgrades it', syncChecking:'Checking repository\u2026', legNightOnly:'+{p}% only', legTemplate:'Template value, not validated against a payslip', legHoliday:'Public holiday',
+    legLateNight:'Late+Night', setShiftTimes:'Shift times for the quick buttons, quick entry and legend', setShiftTimesHint:'Set both start and end to override; leave empty to use your sector\'s default (shown in grey). Shifts you already entered keep their own times.', btnResetTimes:'Use sector defaults', setOtLimits:'Weekly hours markers', otStartLbl:'Overtime from', otMaxLbl:'Red marker from', setOtLimitsHint:'Weeks above the first value get an amber marker and their extra hours count in the overtime ledger; above the second value the marker turns red. Leave empty for 48 and 60. Set the first value to your contract hours if overtime starts there.', btnEditTimes:'\u270e Edit times', shEarly:'Early', shMiddle:'Middle', shLate:'Late', shNight:'Night', shLong:'Long', shOn1:'On-call 1', shOn2:'On-call 2', shHol:'Holiday', setWorkPct:'Employment level (% of full time)', setWorkPctHint:'100 = full time. Enter your actual monthly gross salary as printed on your payslip; hourly supplements are based on the full-time equivalent (assumption, not validated against a part-time payslip).', wizQWork:'Employment level (% of full time)', wizQWorkHint:'100 = full time. Part time: enter your actual gross salary above, as printed on your payslip.', accPartTime:'part-time {p}%: hourly basis is an assumption, not validated against a payslip', syncFormat:'The remote file uses an unsupported or unsafe encryption format.', syncBadRepo:'The repository must look like owner/repo-name.', syncBadBranch:'The branch name contains invalid characters.', syncPwShort:'The sync password needs at least 12 characters and more than a few repeated ones. It protects your encrypted backup if the repository is ever exposed.', syncPublicRepo:'This repository is public. Your encrypted backup would be visible to everyone and could be attacked offline. Make the repository private first.', syncPrivUnknown:'GitHub did not say whether this repository is private. Push anyway?', syncLegacy:'old encryption format; the next push upgrades it', syncChecking:'Checking repository\u2026', legNightOnly:'+{p}% only', legTemplate:'Template value, not validated against a payslip', legHoliday:'Public holiday',
     legLeave:'Urlaub', legOnCall:'On-call', legCallin:'Rufeinsatz', otLabel:'OT',
     filterShifts:'🔍 Filter shifts…',
     dowMon:'Mon',dowTue:'Tue',dowWed:'Wed',dowThu:'Thu',dowFri:'Fri',dowSat:'Sat',dowSun:'Sun',
@@ -6821,7 +6840,7 @@ var I18N={
     rlRufHours:'Rufbereitschaft standby hours',
     rlCallinHours:'Rufeinsatz call-in hours',
     rlHolidayHours:'Holiday hours worked',
-    rlOTHours:'OT hours this month (&gt;48h/week)',
+    rlOTHours:'OT hours this month (&gt;{h}h/week)',
     rlPVMonth:'PV paid this month',
     rlYTDPaid:'YTD total paid (est.)',
     rlAnnualCap:'Annual cap (Höchstbeitragsgrundlage)',
@@ -7045,7 +7064,7 @@ var I18N={
     cardsEdit:'Karten bearbeiten', cardsDone:'Fertig',
     today:'Heute', print:'🖨 Drucken', icalBtn:'📅 iCal', copyPrevBtn:'📋 Vormonat kopieren',
     legEarly:'Früh', legMiddle:'Mittel', legLate:'Spät',
-    legLateNight:'Spät+Nacht', setShiftTimes:'Dienstzeiten f\u00fcr Schnelltasten, Schnelleingabe und Legende', setShiftTimesHint:'Start und Ende setzen, um die Standardzeit zu \u00fcberschreiben; leer lassen f\u00fcr den Standard deiner Branche (grau angezeigt). Bereits eingetragene Dienste behalten ihre eigenen Zeiten.', btnResetTimes:'Branchenstandard verwenden', btnEditTimes:'\u270e Zeiten \u00e4ndern', shEarly:'Fr\u00fch', shMiddle:'Mittel', shLate:'Sp\u00e4t', shNight:'Nacht', shLong:'Lang', shOn1:'Ruf 1', shOn2:'Ruf 2', shHol:'Feiertag', setWorkPct:'Besch\u00e4ftigungsausma\u00df (% der Vollzeit)', setWorkPctHint:'100 = Vollzeit. Gib dein tats\u00e4chliches Bruttomonatsgehalt laut Gehaltsabrechnung ein; St\u00fcndliche Zulagen basieren auf dem Vollzeit\u00e4quivalent (Annahme, nicht mit einer Teilzeit-Abrechnung gepr\u00fcft).', wizQWork:'Besch\u00e4ftigungsausma\u00df (% der Vollzeit)', wizQWorkHint:'100 = Vollzeit. Teilzeit: gib oben dein tats\u00e4chliches Bruttogehalt laut Gehaltsabrechnung ein.', accPartTime:'Teilzeit {p} %: Stundenbasis ist eine Annahme, nicht mit einer Abrechnung gepr\u00fcft', syncFormat:'Die Datei im Repository hat ein nicht unterst\u00fctztes oder unsicheres Verschl\u00fcsselungsformat.', syncBadRepo:'Das Repository muss wie Besitzer/Repo-Name aussehen.', syncBadBranch:'Der Branch-Name enth\u00e4lt ung\u00fcltige Zeichen.', syncPwShort:'Das Sync-Passwort braucht mindestens 12 Zeichen und mehr als ein paar wiederholte. Es sch\u00fctzt dein verschl\u00fcsseltes Backup, falls das Repository je offenliegt.', syncPublicRepo:'Dieses Repository ist \u00f6ffentlich. Dein verschl\u00fcsseltes Backup w\u00e4re f\u00fcr alle sichtbar und k\u00f6nnte offline angegriffen werden. Mach das Repository zuerst privat.', syncPrivUnknown:'GitHub hat nicht gesagt, ob dieses Repository privat ist. Trotzdem hochladen?', syncLegacy:'altes Verschl\u00fcsselungsformat; der n\u00e4chste Push aktualisiert es', syncChecking:'Repository wird gepr\u00fcft\u2026', legNightOnly:'nur +{p}%', legTemplate:'Vorlagenwert, nicht mit einer Gehaltsabrechnung gepr\u00fcft', legHoliday:'Feiertag',
+    legLateNight:'Spät+Nacht', setShiftTimes:'Dienstzeiten f\u00fcr Schnelltasten, Schnelleingabe und Legende', setShiftTimesHint:'Start und Ende setzen, um die Standardzeit zu \u00fcberschreiben; leer lassen f\u00fcr den Standard deiner Branche (grau angezeigt). Bereits eingetragene Dienste behalten ihre eigenen Zeiten.', btnResetTimes:'Branchenstandard verwenden', setOtLimits:'Marker f\u00fcr Wochenstunden', otStartLbl:'\u00dcberstunden ab', otMaxLbl:'Roter Marker ab', setOtLimitsHint:'Wochen \u00fcber dem ersten Wert bekommen einen gelben Marker und ihre Mehrstunden z\u00e4hlen im \u00dcberstundenkonto; \u00fcber dem zweiten Wert wird der Marker rot. Leer lassen f\u00fcr 48 und 60. Setze den ersten Wert auf deine Vertragsstunden, wenn die \u00dcberstunden dort beginnen.', btnEditTimes:'\u270e Zeiten \u00e4ndern', shEarly:'Fr\u00fch', shMiddle:'Mittel', shLate:'Sp\u00e4t', shNight:'Nacht', shLong:'Lang', shOn1:'Ruf 1', shOn2:'Ruf 2', shHol:'Feiertag', setWorkPct:'Besch\u00e4ftigungsausma\u00df (% der Vollzeit)', setWorkPctHint:'100 = Vollzeit. Gib dein tats\u00e4chliches Bruttomonatsgehalt laut Gehaltsabrechnung ein; St\u00fcndliche Zulagen basieren auf dem Vollzeit\u00e4quivalent (Annahme, nicht mit einer Teilzeit-Abrechnung gepr\u00fcft).', wizQWork:'Besch\u00e4ftigungsausma\u00df (% der Vollzeit)', wizQWorkHint:'100 = Vollzeit. Teilzeit: gib oben dein tats\u00e4chliches Bruttogehalt laut Gehaltsabrechnung ein.', accPartTime:'Teilzeit {p} %: Stundenbasis ist eine Annahme, nicht mit einer Abrechnung gepr\u00fcft', syncFormat:'Die Datei im Repository hat ein nicht unterst\u00fctztes oder unsicheres Verschl\u00fcsselungsformat.', syncBadRepo:'Das Repository muss wie Besitzer/Repo-Name aussehen.', syncBadBranch:'Der Branch-Name enth\u00e4lt ung\u00fcltige Zeichen.', syncPwShort:'Das Sync-Passwort braucht mindestens 12 Zeichen und mehr als ein paar wiederholte. Es sch\u00fctzt dein verschl\u00fcsseltes Backup, falls das Repository je offenliegt.', syncPublicRepo:'Dieses Repository ist \u00f6ffentlich. Dein verschl\u00fcsseltes Backup w\u00e4re f\u00fcr alle sichtbar und k\u00f6nnte offline angegriffen werden. Mach das Repository zuerst privat.', syncPrivUnknown:'GitHub hat nicht gesagt, ob dieses Repository privat ist. Trotzdem hochladen?', syncLegacy:'altes Verschl\u00fcsselungsformat; der n\u00e4chste Push aktualisiert es', syncChecking:'Repository wird gepr\u00fcft\u2026', legNightOnly:'nur +{p}%', legTemplate:'Vorlagenwert, nicht mit einer Gehaltsabrechnung gepr\u00fcft', legHoliday:'Feiertag',
     legLeave:'Urlaub', legOnCall:'Rufbereitschaft', legCallin:'Rufeinsatz', otLabel:'ÜStd',
     filterShifts:'🔍 Schichten filtern…',
     dowMon:'Mo',dowTue:'Di',dowWed:'Mi',dowThu:'Do',dowFri:'Fr',dowSat:'Sa',dowSun:'So',
@@ -7126,7 +7145,7 @@ var I18N={
     rlRufHours:'Rufbereitschaft-Stunden',
     rlCallinHours:'Rufeinsatz-Stunden',
     rlHolidayHours:'Geleistete Feiertagsstunden',
-    rlOTHours:'ÜStd diesen Monat (&gt;48h/Woche)',
+    rlOTHours:'ÜStd diesen Monat (&gt;{h}h/Woche)',
     rlPVMonth:'PV diesen Monat bezahlt',
     rlYTDPaid:'Jahressumme bezahlt (geschätzt)',
     rlAnnualCap:'Jahres-Höchstbetrag (Höchstbeitragsgrundlage)',
