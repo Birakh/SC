@@ -2215,6 +2215,13 @@ var gradeHistory=[]; // [{ym:'YYYY-MM', base:4376.33}] sorted ascending
 var MONTH_NAMES=['January','February','March','April','May','June','July','August','September','October','November','December'];
 var DOW_NAMES=['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
 // ═══ AUSTRIAN PUBLIC HOLIDAYS (computed per year) ═══
+// Cache per year to avoid recomputing on every isHol() call
+var _holidayCache={};
+
+// ═══ HELPERS ═══
+
+// ═══ DATES: holidays, keys, month helpers (pure) ═══
+
 // 9 fixed dates + 4 Easter-dependent (Meeus/Jones/Butcher algorithm)
 function computeHolidays(y){
   // Easter Sunday via Meeus/Jones/Butcher
@@ -2246,24 +2253,33 @@ function computeHolidays(y){
   h2[key(addDays(easter,60))]='Fronleichnam';
   return h2;
 }
-// Cache per year to avoid recomputing on every isHol() call
-var _holidayCache={};
+
 function getHolidays(y){
   if(!_holidayCache[y]) _holidayCache[y]=computeHolidays(y);
   return _holidayCache[y];
 }
+
 function isHol(k){var y=parseInt(k.substring(0,4));return !!getHolidays(y)[k];}
+
 function getHolName(k){var y=parseInt(k.substring(0,4));return getHolidays(y)[k]||null;}
 
-// ═══ HELPERS ═══
 function pad(n){return n<10?'0'+n:''+n;}
+
 function dateKey(y,m,d){return y+'-'+pad(m+1)+'-'+pad(d);}
+
 function monthKey(y,m){return y+'-'+pad(m+1);}
+
 function isWknd(y,m,d){var w=new Date(y,m,d).getDay();return w===0||w===6;}
+
 function daysInMonth(y,m){return new Date(y,m+1,0).getDate();}
+// ═══ FORMAT AND ROUNDING (pure) ═══
+
 function fmt(n){return '€ '+Math.abs(n).toFixed(2).replace('.',',').replace(/\B(?=(\d{3})+(?!\d))/g,'.');}
+
 function fmtN(n){return Math.abs(n).toFixed(2).replace('.',',').replace(/\B(?=(\d{3})+(?!\d))/g,'.');}
 
+// Round to cents, halves away from zero; the tiny epsilon makes 1.005 and 2.675 round the way decimal arithmetic does.
+function _c2(x){var s=x<0?-1:1;return s*Math.round(Math.abs(x)*100+1e-7)/100;}
 // ═══ CALCULATION INPUTS: the ONLY place the salary engine reads the page ═══
 // The engine (calcSalary and everything it calls) needs 21 page inputs: the 16 settings fields, the sector selector,
 // the grade, three commute fields and the employment level. They are read here and nowhere else.
@@ -2503,11 +2519,6 @@ function calcSVMonthly(monthlyGross, wbfRate){
 }
 
 function lstA(annualBase){var c=getCommute();return calcLohnsteuerAnnual(annualBase,c.pendler,c.fambonus,c.pendlerEuro);}
-function updateCommuteLabel(){
-  var c=getCommute(),el=document.getElementById('tc-pendlereuro-val');
-  if(el) el.textContent=c.pendlerEuro>0?('Pendlereuro \u20ac'+c.pendlerEuro.toFixed(0)+'/'+bi('yr','Jahr')+' (\u20ac'+(c.pendlerEuro/12).toFixed(2)+'/'+bi('mo','Monat')+')'):'';
-}
-function onCommuteInput(){updateCommuteLabel();saveSettings();renderAll();renderTaxCalc();renderJobCompare();}
 
 function calcMonthlyLSt(monthlyTaxableGross, wbfRate){
   // Annualize → deduct actual SV (respects AV threshold) → apply brackets → monthly
@@ -2518,6 +2529,46 @@ function calcMonthlyLSt(monthlyTaxableGross, wbfRate){
   return annualLSt/12;
 }
 
+function marginalRate(annualBase){
+  var a=annualBase-WK_PAUSCHALE-getCommute().pendler;
+  for(var i=BRACKETS.length-1;i>=0;i--){if(a>BRACKETS[i].from)return BRACKETS[i].rate;}
+  return 0;
+}
+
+// SV on a Sonderzahlung: KV+PV+AV only. AK-Umlage and WBF are NOT levied on SZ
+// (verified Oct 2026 payslip: SV SZ = 17.07%; sozialversicherung.at table lists no SZ base for AK/WBF).
+function calcSVSZ(sz){
+  var capped=Math.min(sz,SV_CAP_MONTHLY);
+  var kv=capped*SV_KV, pv=capped*SV_PV, av=capped*avRate(sz);
+  return {kv:kv,pv:pv,av:av,ak:0,wbf:0,total:kv+pv+av};
+}
+
+function calcSonderzahlung(base, wbfRate){
+  // Austrian §67 Abs.1 EStG taxation: SV is deducted FIRST, then the €620 Freibetrag
+  // and 6% flat rate apply to the SV-reduced amount (validated against a real Austrian hospital payslip).
+  var svAmount=calcSVSZ(base).total; // KV+PV+AV only, respects AV brackets and cap
+  var afterSV=base-svAmount;
+  // EStG 67 Abs 1: if the Jahressechstel (one sixth of the annualised regular pay = 2 x the monthly regular pay) is at most the Freigrenze, the fixed-rate taxation does not apply.
+  // The month's base stands in for the regular pay (supplements are not added), so near the limit this is an estimate.
+  var lst=(2*base<=SZ_FREIGRENZE)?0:Math.max(0,afterSV-SZ_FREIBETRAG)*SZ_RATE;
+  return {gross:base, sv:svAmount, lst:lst, net:base-svAmount-lst};
+}
+
+// §68 Abs 2 EStG: Ueberstundenzuschlag LSt-free up to 50% of Grundlohn for the first 10 OT hours, max EUR 120/month
+// (2026 temporary rule: first 15 hours, max EUR 200 - secondary source). Payslips 'UStd. Zuschl. 100 % (§ 68/2)' show
+// exactly 50% of the Zuschlag as '§ 68 frei'.
+function ovtLStFree(year,suppl,hours){
+  var capH=OVT.hours, capE=OVT.cap;
+  var share=hours>0?Math.min(hours,capH)/hours:0;
+  return Math.min(0.5*suppl*share,capE);
+}
+
+// LSt-taxable part of the deferred holiday supplement. Legacy KVs: fully LSt-free (unverified). gesundheit_rt: §68 Abs 2.
+function holSupplLStTaxable(sp,year){
+  var x=sp.holExtraSuppl||0, r=getActiveKVRules();
+  if(r.holSupplLStMode==='ot68_2') return x-ovtLStFree(year,x,sp.holH||0);
+  return 0;
+}
 // ═══ SALARY CALC ═══
 // CAVEAT: hourly = base/173.33 is used at ~14 call sites and assumes a 40h week for every KV (Handel is often 38.5h). Not KV-aware.
 
@@ -2613,20 +2664,6 @@ function kvHourly(base){
   var r=getActiveKVRules();
   var h=base/((r.hourlyDivisor||173.33)*_workFactor());
   return r.roundHourly?Math.round(h*100)/100:h;
-}
-// §68 Abs 2 EStG: Ueberstundenzuschlag LSt-free up to 50% of Grundlohn for the first 10 OT hours, max EUR 120/month
-// (2026 temporary rule: first 15 hours, max EUR 200 - secondary source). Payslips 'UStd. Zuschl. 100 % (§ 68/2)' show
-// exactly 50% of the Zuschlag as '§ 68 frei'.
-function ovtLStFree(year,suppl,hours){
-  var capH=OVT.hours, capE=OVT.cap;
-  var share=hours>0?Math.min(hours,capH)/hours:0;
-  return Math.min(0.5*suppl*share,capE);
-}
-// LSt-taxable part of the deferred holiday supplement. Legacy KVs: fully LSt-free (unverified). gesundheit_rt: §68 Abs 2.
-function holSupplLStTaxable(sp,year){
-  var x=sp.holExtraSuppl||0, r=getActiveKVRules();
-  if(r.holSupplLStMode==='ot68_2') return x-ovtLStFree(year,x,sp.holH||0);
-  return 0;
 }
 
 // Compute night hours (8%) for a given month — paid SAME month.
@@ -2773,24 +2810,6 @@ function _calcSalary(year,month){
   };
 }
 
-// SV on a Sonderzahlung: KV+PV+AV only. AK-Umlage and WBF are NOT levied on SZ
-// (verified Oct 2026 payslip: SV SZ = 17.07%; sozialversicherung.at table lists no SZ base for AK/WBF).
-function calcSVSZ(sz){
-  var capped=Math.min(sz,SV_CAP_MONTHLY);
-  var kv=capped*SV_KV, pv=capped*SV_PV, av=capped*avRate(sz);
-  return {kv:kv,pv:pv,av:av,ak:0,wbf:0,total:kv+pv+av};
-}
-function calcSonderzahlung(base, wbfRate){
-  // Austrian §67 Abs.1 EStG taxation: SV is deducted FIRST, then the €620 Freibetrag
-  // and 6% flat rate apply to the SV-reduced amount (validated against a real Austrian hospital payslip).
-  var svAmount=calcSVSZ(base).total; // KV+PV+AV only, respects AV brackets and cap
-  var afterSV=base-svAmount;
-  // EStG 67 Abs 1: if the Jahressechstel (one sixth of the annualised regular pay = 2 x the monthly regular pay) is at most the Freigrenze, the fixed-rate taxation does not apply.
-  // The month's base stands in for the regular pay (supplements are not added), so near the limit this is an estimate.
-  var lst=(2*base<=SZ_FREIGRENZE)?0:Math.max(0,afterSV-SZ_FREIBETRAG)*SZ_RATE;
-  return {gross:base, sv:svAmount, lst:lst, net:base-svAmount-lst};
-}
-
 // Reusable: full-year scenario for a given monthly gross + salary model (12/13/14)
 // Used by both the main Tax Calc card and the Job Offer Comparator — same methodology, same numbers.
 function calcAnnualScenario(monthlyGross, salaryModel, pendler, fambonus, wbfRate){
@@ -2818,6 +2837,75 @@ function calcAnnualScenario(monthlyGross, salaryModel, pendler, fambonus, wbfRat
     effRate:effRate,totRate:totRate,trueHourly:trueHourly,szCount:szCount};
 }
 
+// What does this shift add to the NET pay? The engine is run for the month and the next one, with and without the shift
+// (supplements and holiday pay can arrive a month later). Existing entries are restored afterwards; nothing is saved.
+function shiftNetEffect(key,draft){
+  if(!key||!draft||!draft.start||!draft.end) return '';
+  var p=key.split('-'),y=+p[0],m=+p[1]-1,ny=m===11?y+1:y,nm=(m+1)%12;
+  var saved=shifts[key];
+  function net(yy,mm){return calcSalary(yy,mm).net;}
+  var b0,b1,a0,a1;
+  try{
+    delete shifts[key];
+    b0=net(y,m);b1=net(ny,nm);
+    shifts[key]={type:draft.type,start:draft.start,end:draft.end};
+    a0=net(y,m);a1=net(ny,nm);
+  } finally {
+    if(saved) shifts[key]=saved; else delete shifts[key];
+  }
+  var d0=a0-b0,d1=a1-b1,de=getLang()==='de';
+  function sg(x){return (x>=0?'+':'\u2212')+fmt(Math.abs(x));}
+  var parts=[];
+  if(Math.abs(d0)>=0.005) parts.push(sg(d0)+' '+(de?'netto im ':'net in ')+MONTH_NAMES[m]);
+  if(Math.abs(d1)>=0.005) parts.push(sg(d1)+' '+(de?'netto im ':'net in ')+MONTH_NAMES[nm]);
+  if(!parts.length) return de?'\u2248 kein Extra-Entgelt (im Gehalt enthalten)':'\u2248 no extra pay (included in salary)';
+  return '\u2248 '+parts.join(' \u00b7 ');
+}
+// ═══ PAYDAY FORECAST (pure date logic) ═══
+
+function parsePayDay(v){var n=parseInt(v,10);return (isFinite(n)&&n>=1&&n<=28)?n:0;}
+
+function _isWorkday(d){var w=d.getDay();return w!==0&&w!==6&&!isHol(dateKey(d.getFullYear(),d.getMonth(),d.getDate()));}
+
+function paydayFor(y,m,D){var d=new Date(y,m,D);while(!_isWorkday(d)) d.setDate(d.getDate()-1);return d;}
+
+// next payday on or after `from`; the salary of month (y,m) is assumed to be paid in that same month
+function nextPayday(from,D,following){
+  if(!D) return null;
+  var t=new Date(from.getFullYear(),from.getMonth(),from.getDate());
+  for(var off=0;off<4;off++){
+    var b=new Date(t.getFullYear(),t.getMonth()+off,1),d=paydayFor(b.getFullYear(),b.getMonth(),D);
+    if(d>=t){
+      // following = true: the payday in month b settles the salary of the month before b
+      var sm=following?new Date(b.getFullYear(),b.getMonth()-1,1):b;
+      return {date:d,y:sm.getFullYear(),m:sm.getMonth(),adjusted:d.getDate()!==D};
+    }
+  }
+  return null;
+}
+// ═══ AZG REST-PERIOD CHECK (pure) ═══
+
+// Possible-issue check for the daily rest period (below 11 h between consecutive shifts).
+// Sources (RIS): AZG §12 Abs 1 (11 h), Abs 2 (collective agreement may shorten to 8 h), Abs 2c (shift change) https://ris.bka.gv.at/Dokumente/Bundesnormen/NOR40177198/NOR40177198.pdf
+// KA-AZG §7 Abs 1 (11 h, hospital staff); Abs 2 (4 h extension within 10 days) is NOT modelled; text read via https://www.jusline.at/gesetz/kaazg/paragraf/7 on 2026-11-16, RIS: BGBl I 1997/8 idF I 2014/76.
+// Wording must stay "possible issue": collective/works agreements and exceptions can differ.
+function getAZGViolations(){
+  var violations={};
+  var keys=Object.keys(shifts).sort();
+  var REST_TYPES=new Set(['normal','middle','late','latenight','holiday','callin']);
+  for(var i=1;i<keys.length;i++){
+    var kPrev=keys[i-1], kCur=keys[i];
+    var shPrev=shifts[kPrev], shCur=shifts[kCur];
+    if(!shPrev||!shCur)continue;
+    if(!REST_TYPES.has(shPrev.type)||!REST_TYPES.has(shCur.type))continue;
+    var prevDate=new Date(kPrev+'T'+shPrev.end+':00');
+    var curDate=new Date(kCur+'T'+shCur.start+':00');
+    if(shPrev.end<=shPrev.start) prevDate.setDate(prevDate.getDate()+1);
+    var restH=(curDate-prevDate)/3600000;
+    if(restH>0&&restH<11) violations[kCur]={restH:restH.toFixed(1),prevKey:kPrev};
+  }
+  return violations;
+}
 // ═══ JOB OFFER COMPARATOR ═══
 function renderJobCompare(){
   var emptyEl=document.getElementById('jc-empty');
@@ -3355,6 +3443,12 @@ function renderTaxCalc(){
   renderJobCompare();
 }
 
+function updateCommuteLabel(){
+  var c=getCommute(),el=document.getElementById('tc-pendlereuro-val');
+  if(el) el.textContent=c.pendlerEuro>0?('Pendlereuro \u20ac'+c.pendlerEuro.toFixed(0)+'/'+bi('yr','Jahr')+' (\u20ac'+(c.pendlerEuro/12).toFixed(2)+'/'+bi('mo','Monat')+')'):'';
+}
+
+function onCommuteInput(){updateCommuteLabel();saveSettings();renderAll();renderTaxCalc();renderJobCompare();}
 // ═══ CALENDAR ═══
 // ═══ FIXED FREE DAYS / SICK COUNT ═══
 function getFreeDays(){var r=[];for(var i=0;i<7;i++){var el=document.getElementById('free-day-'+i);if(el&&el.checked)r.push(i);}return r;}
@@ -3364,11 +3458,6 @@ function countSick(y,m){var p=monthKey(y,m),n=0;Object.keys(shifts).forEach(func
 // ═══ PRIOR-MONTH CORRECTIONS (retro lines on the payslip, e.g. '09*Ausfallsentgelt') ═══
 // 'YYYY-MM' -> gross amount (+/-). SV is charged in the month paid; tax at the marginal rate (matches 4 real payslips).
 var corrections={};
-function sanitizeCorrections(o){
-  var out={};
-  if(o&&typeof o==='object'){Object.keys(o).forEach(function(k){var v=parseFloat(o[k]);if(/^\d{4}-\d{2}$/.test(k)&&isFinite(v)&&v!==0&&Math.abs(v)<100000)out[k]=Math.round(v*100)/100;});}
-  return out;
-}
 function loadCorrections(){var r=_readJSON('sp_corrections',null);if(r)corrections=sanitizeCorrections(r);}
 function saveCorrections(){try{localStorage.setItem('sp_corrections',JSON.stringify(corrections));}catch(e){}}
 function getCorrection(y,m){return corrections[monthKey(y,m)]||0;}
@@ -3383,11 +3472,6 @@ function syncCorrInput(){
   var v=getCorrection(currentYear,currentMonth);
   el.value=v?v.toFixed(2):'';
 }
-function marginalRate(annualBase){
-  var a=annualBase-WK_PAUSCHALE-getCommute().pendler;
-  for(var i=BRACKETS.length-1;i>=0;i--){if(a>BRACKETS[i].from)return BRACKETS[i].rate;}
-  return 0;
-}
 
 function toggleCardEdit(){
   var g=document.getElementById('modal-presets-grid'),l=document.getElementById('cards-edit-link');
@@ -3398,7 +3482,6 @@ function toggleCardEdit(){
 // ═══ HIDEABLE BUILT-IN CARDS ═══
 var hiddenCards=[]; // keys of built-in quick cards the user hid - persisted in sp_hidden_cards
 var CARD_KEYS=['early','middle','late','latenight','night','long','ruf1','ruf2','callin','leave','sick','holiday'];
-function sanitizeHidden(a){return Array.isArray(a)?a.filter(function(k){return CARD_KEYS.indexOf(k)>=0;}):[];}
 function loadHiddenCards(){var r=_readJSON('sp_hidden_cards',null);if(r)hiddenCards=sanitizeHidden(r);}
 function saveHiddenCards(){try{localStorage.setItem('sp_hidden_cards',JSON.stringify(hiddenCards));}catch(e){}}
 function hideCard(key,ev){if(ev&&ev.stopPropagation)ev.stopPropagation();if(hiddenCards.indexOf(key)<0)hiddenCards.push(key);saveHiddenCards();_refreshCards();}
@@ -3407,12 +3490,6 @@ function showAllCards(){hiddenCards=[];saveHiddenCards();_refreshCards();}
 // ═══ CUSTOM SHIFT CARDS (manual quick presets) ═══
 var customCards=[]; // [{id,name,type,start,end}] - persisted in sp_custom_cards
 var CARD_TYPES=['normal','middle','late','latenight','holiday','leave','sick','ruf','callin'];
-function sanitizeCards(a){
-  if(!Array.isArray(a)) return [];
-  return a.filter(function(c){
-    return c&&typeof c.name==='string'&&c.name&&/^c\d+$/.test(String(c.id))&&CARD_TYPES.indexOf(c.type)>=0&&/^\d\d:\d\d$/.test(String(c.start))&&/^\d\d:\d\d$/.test(String(c.end));
-  }).map(function(c){return {id:String(c.id),name:c.name.substring(0,20),type:c.type,start:c.start,end:c.end};});
-}
 function loadCustomCards(){var r=_readJSON('sp_custom_cards',null);if(r)customCards=sanitizeCards(r);}
 function saveCustomCards(){try{localStorage.setItem('sp_custom_cards',JSON.stringify(customCards));}catch(e){}}
 function _ccEsc(s){var d=document.createElement('div');d.textContent=String(s);return d.innerHTML;}
@@ -3897,68 +3974,6 @@ var SCHEMA_VERSION=1;
 var MIGRATIONS=[function(s){return s;}]; // index = from-version; 0 -> 1: no structural change (sanitizeState cleans the lists)
 var SHIFT_TYPES=['normal','middle','late','latenight','holiday','leave','sick','ruf','callin'];
 var CORRUPT_KEYS=[], DATA_NEWER=false;
-function _isMonthKey(k){return /^\d{4}-\d\d$/.test(String(k));}
-function _isHHMM(s){return /^\d\d:\d\d$/.test(String(s));}
-function sanitizeShifts(o){
-  var out={};
-  if(!o||typeof o!=='object'||Array.isArray(o)) return out;
-  Object.keys(o).forEach(function(k){
-    var s=o[k];
-    if(!/^\d{4}-\d\d-\d\d$/.test(k)||!s||typeof s!=='object') return;
-    if(SHIFT_TYPES.indexOf(s.type)<0||!_isHHMM(s.start)||!_isHHMM(s.end)) return;
-    var r={type:s.type,start:String(s.start),end:String(s.end)};
-    if(typeof s.note==='string'&&s.note) r.note=s.note.slice(0,200);
-    out[k]=r;
-  });
-  return out;
-}
-function sanitizeActuals(o){
-  var out={};
-  if(!o||typeof o!=='object'||Array.isArray(o)) return out;
-  Object.keys(o).forEach(function(k){var v=o[k];if(_isMonthKey(k)&&typeof v==='number'&&isFinite(v))out[k]=v;});
-  return out;
-}
-function sanitizeOT(o){
-  var out={};
-  if(!o||typeof o!=='object'||Array.isArray(o)) return out;
-  Object.keys(o).forEach(function(k){
-    var v=o[k];
-    if(!_isMonthKey(k)) return;
-    if(typeof v==='number'&&isFinite(v)&&v>=0){out[k]=v;return;}
-    if(v&&typeof v==='object'&&typeof v.taken==='number'&&isFinite(v.taken)&&v.taken>=0) out[k]={taken:v.taken,type:v.type==='paidout'?'paidout':'timeoff'};
-  });
-  return out;
-}
-function sanitizeGrades(a){
-  if(!Array.isArray(a)) return [];
-  return a.filter(function(g){return g&&typeof g==='object'&&_isMonthKey(g.ym)&&typeof g.base==='number'&&isFinite(g.base)&&g.base>=0;})
-    .map(function(g){return {ym:String(g.ym),base:g.base};});
-}
-function sanitizeTemplates(a){
-  if(!Array.isArray(a)) return [];
-  return a.slice(0,100).filter(function(t){return t&&typeof t==='object'&&typeof t.name==='string'&&t.name&&SHIFT_TYPES.indexOf(t.type)>=0&&_isHHMM(t.start)&&_isHHMM(t.end);})
-    .map(function(t){return {name:t.name.slice(0,60),type:t.type,start:String(t.start),end:String(t.end),note:typeof t.note==='string'?t.note.slice(0,200):''};});
-}
-function sanitizeState(p){
-  return Object.assign({},p,{shifts:sanitizeShifts(p.shifts),actuals:sanitizeActuals(p.actuals),otData:sanitizeOT(p.otData),
-    gradeHistory:sanitizeGrades(p.gradeHistory),shiftTemplates:Array.isArray(p.shiftTemplates)?sanitizeTemplates(p.shiftTemplates):undefined});
-}
-function migrateState(p){
-  if(!p||typeof p!=='object'||Array.isArray(p)) throw new Error('Invalid backup data.');
-  var v=p.schemaVersion===undefined?0:p.schemaVersion;
-  if(typeof v!=='number'||!isFinite(v)||v<0||v%1!==0) throw new Error('Invalid schema version.');
-  if(v>SCHEMA_VERSION) throw new Error('This data comes from a newer app version. Update the app first.');
-  var out=Object.assign({},p);
-  for(var i=v;i<SCHEMA_VERSION;i++) out=MIGRATIONS[i](out);
-  out.schemaVersion=SCHEMA_VERSION;
-  return out;
-}
-// migrate + sanitize; refuses data that would wipe everything because no shift survived
-function prepareState(p){
-  var m=migrateState(p),c=sanitizeState(m);
-  if(m.shifts&&typeof m.shifts==='object'&&Object.keys(m.shifts).length>0&&Object.keys(c.shifts).length===0) throw new Error('No valid shifts found in this data.');
-  return c;
-}
 function _cnt(x){return Array.isArray(x)?x.length:(x&&typeof x==='object'?Object.keys(x).length:0);}
 function _keepRaw(key,raw){
   try{if(localStorage.getItem(key+'_corrupt')===null)localStorage.setItem(key+'_corrupt',raw);}catch(e){}
@@ -4139,7 +4154,107 @@ function clearAll(){
   renderAll();renderGradeHistory();renderTemplates();
 }
 
+// ═══ SANITIZERS AND MIGRATIONS: every entry path for stored or imported data ═══
 
+function _isMonthKey(k){return /^\d{4}-\d\d$/.test(String(k));}
+
+function _isHHMM(s){return /^\d\d:\d\d$/.test(String(s));}
+
+function sanitizeShifts(o){
+  var out={};
+  if(!o||typeof o!=='object'||Array.isArray(o)) return out;
+  Object.keys(o).forEach(function(k){
+    var s=o[k];
+    if(!/^\d{4}-\d\d-\d\d$/.test(k)||!s||typeof s!=='object') return;
+    if(SHIFT_TYPES.indexOf(s.type)<0||!_isHHMM(s.start)||!_isHHMM(s.end)) return;
+    var r={type:s.type,start:String(s.start),end:String(s.end)};
+    if(typeof s.note==='string'&&s.note) r.note=s.note.slice(0,200);
+    out[k]=r;
+  });
+  return out;
+}
+
+function sanitizeActuals(o){
+  var out={};
+  if(!o||typeof o!=='object'||Array.isArray(o)) return out;
+  Object.keys(o).forEach(function(k){var v=o[k];if(_isMonthKey(k)&&typeof v==='number'&&isFinite(v))out[k]=v;});
+  return out;
+}
+
+function sanitizeOT(o){
+  var out={};
+  if(!o||typeof o!=='object'||Array.isArray(o)) return out;
+  Object.keys(o).forEach(function(k){
+    var v=o[k];
+    if(!_isMonthKey(k)) return;
+    if(typeof v==='number'&&isFinite(v)&&v>=0){out[k]=v;return;}
+    if(v&&typeof v==='object'&&typeof v.taken==='number'&&isFinite(v.taken)&&v.taken>=0) out[k]={taken:v.taken,type:v.type==='paidout'?'paidout':'timeoff'};
+  });
+  return out;
+}
+
+function sanitizeGrades(a){
+  if(!Array.isArray(a)) return [];
+  return a.filter(function(g){return g&&typeof g==='object'&&_isMonthKey(g.ym)&&typeof g.base==='number'&&isFinite(g.base)&&g.base>=0;})
+    .map(function(g){return {ym:String(g.ym),base:g.base};});
+}
+
+function sanitizeTemplates(a){
+  if(!Array.isArray(a)) return [];
+  return a.slice(0,100).filter(function(t){return t&&typeof t==='object'&&typeof t.name==='string'&&t.name&&SHIFT_TYPES.indexOf(t.type)>=0&&_isHHMM(t.start)&&_isHHMM(t.end);})
+    .map(function(t){return {name:t.name.slice(0,60),type:t.type,start:String(t.start),end:String(t.end),note:typeof t.note==='string'?t.note.slice(0,200):''};});
+}
+
+function sanitizeState(p){
+  return Object.assign({},p,{shifts:sanitizeShifts(p.shifts),actuals:sanitizeActuals(p.actuals),otData:sanitizeOT(p.otData),
+    gradeHistory:sanitizeGrades(p.gradeHistory),shiftTemplates:Array.isArray(p.shiftTemplates)?sanitizeTemplates(p.shiftTemplates):undefined});
+}
+
+function migrateState(p){
+  if(!p||typeof p!=='object'||Array.isArray(p)) throw new Error('Invalid backup data.');
+  var v=p.schemaVersion===undefined?0:p.schemaVersion;
+  if(typeof v!=='number'||!isFinite(v)||v<0||v%1!==0) throw new Error('Invalid schema version.');
+  if(v>SCHEMA_VERSION) throw new Error('This data comes from a newer app version. Update the app first.');
+  var out=Object.assign({},p);
+  for(var i=v;i<SCHEMA_VERSION;i++) out=MIGRATIONS[i](out);
+  out.schemaVersion=SCHEMA_VERSION;
+  return out;
+}
+
+// migrate + sanitize; refuses data that would wipe everything because no shift survived
+function prepareState(p){
+  var m=migrateState(p),c=sanitizeState(m);
+  if(m.shifts&&typeof m.shifts==='object'&&Object.keys(m.shifts).length>0&&Object.keys(c.shifts).length===0) throw new Error('No valid shifts found in this data.');
+  return c;
+}
+
+function sanitizeCorrections(o){
+  var out={};
+  if(o&&typeof o==='object'){Object.keys(o).forEach(function(k){var v=parseFloat(o[k]);if(/^\d{4}-\d{2}$/.test(k)&&isFinite(v)&&v!==0&&Math.abs(v)<100000)out[k]=Math.round(v*100)/100;});}
+  return out;
+}
+
+function sanitizeHidden(a){return Array.isArray(a)?a.filter(function(k){return CARD_KEYS.indexOf(k)>=0;}):[];}
+
+function sanitizeCards(a){
+  if(!Array.isArray(a)) return [];
+  return a.filter(function(c){
+    return c&&typeof c.name==='string'&&c.name&&/^c\d+$/.test(String(c.id))&&CARD_TYPES.indexOf(c.type)>=0&&/^\d\d:\d\d$/.test(String(c.start))&&/^\d\d:\d\d$/.test(String(c.end));
+  }).map(function(c){return {id:String(c.id),name:c.name.substring(0,20),type:c.type,start:c.start,end:c.end};});
+}
+
+function sanitizeSettings(c){
+  if(!c||typeof c!=='object') return null;
+  var out={};
+  SETTINGS_KEYS.forEach(function(k){
+    var v=c[k];
+    if(k==='freeDays'){if(Array.isArray(v))out[k]=v.map(Number).filter(function(x){return x>=0&&x<=6&&x%1===0;});}
+    else if(k==='showEmployerCosts'||k==='rufSVBase'){if(typeof v==='boolean')out[k]=v;}
+    else if(k==='kvPreset'){if(typeof v==='string'&&(v===''||KV_TEMPLATES[v]))out[k]=v;}
+    else if(typeof v==='string'||typeof v==='number'){out[k]=String(v).slice(0,40);}
+  });
+  return out;
+}
 // ═══ DARK MODE ═══
 function toggleDark(){
   var on=document.body.classList.toggle('dark');
@@ -4307,18 +4422,6 @@ async function repoGetFile(pat,repo,branch){
 // ═══ WHAT IS BACKED UP ═══
 // Data + settings + templates/cards/corrections + display preferences. NEVER the GitHub token or the sync password.
 var SETTINGS_KEYS=['grade','thresh','rufRate','callinMult','rufWknd','middleS','lateS','hazard','szMonth1','szMonth2','urlaubDays','showEmployerCosts','brRate','rufSVBase','salaryModel','wbfRate','payDay','payMonth','workPct','stEarly','stMiddle','stLate','stNight','stLong','stOn1','stOn2','stHol','otStart','otMax','pendler','fambonus','pendlerKm','kvPreset','freeDays'];
-function sanitizeSettings(c){
-  if(!c||typeof c!=='object') return null;
-  var out={};
-  SETTINGS_KEYS.forEach(function(k){
-    var v=c[k];
-    if(k==='freeDays'){if(Array.isArray(v))out[k]=v.map(Number).filter(function(x){return x>=0&&x<=6&&x%1===0;});}
-    else if(k==='showEmployerCosts'||k==='rufSVBase'){if(typeof v==='boolean')out[k]=v;}
-    else if(k==='kvPreset'){if(typeof v==='string'&&(v===''||KV_TEMPLATES[v]))out[k]=v;}
-    else if(typeof v==='string'||typeof v==='number'){out[k]=String(v).slice(0,40);}
-  });
-  return out;
-}
 function collectState(){
   saveSettings();
   var st=null,cl=null,lang=null,dark=null;
@@ -4798,30 +4901,6 @@ function jumpToMonth(m,y){
 
 // ═══ SHIFT DURATION PREVIEW ═══
 var _durationTimer=null;
-// What does this shift add to the NET pay? The engine is run for the month and the next one, with and without the shift
-// (supplements and holiday pay can arrive a month later). Existing entries are restored afterwards; nothing is saved.
-function shiftNetEffect(key,draft){
-  if(!key||!draft||!draft.start||!draft.end) return '';
-  var p=key.split('-'),y=+p[0],m=+p[1]-1,ny=m===11?y+1:y,nm=(m+1)%12;
-  var saved=shifts[key];
-  function net(yy,mm){return calcSalary(yy,mm).net;}
-  var b0,b1,a0,a1;
-  try{
-    delete shifts[key];
-    b0=net(y,m);b1=net(ny,nm);
-    shifts[key]={type:draft.type,start:draft.start,end:draft.end};
-    a0=net(y,m);a1=net(ny,nm);
-  } finally {
-    if(saved) shifts[key]=saved; else delete shifts[key];
-  }
-  var d0=a0-b0,d1=a1-b1,de=getLang()==='de';
-  function sg(x){return (x>=0?'+':'\u2212')+fmt(Math.abs(x));}
-  var parts=[];
-  if(Math.abs(d0)>=0.005) parts.push(sg(d0)+' '+(de?'netto im ':'net in ')+MONTH_NAMES[m]);
-  if(Math.abs(d1)>=0.005) parts.push(sg(d1)+' '+(de?'netto im ':'net in ')+MONTH_NAMES[nm]);
-  if(!parts.length) return de?'\u2248 kein Extra-Entgelt (im Gehalt enthalten)':'\u2248 no extra pay (included in salary)';
-  return '\u2248 '+parts.join(' \u00b7 ');
-}
 function updateDuration(){
   clearTimeout(_durationTimer);
   _durationTimer=setTimeout(_doUpdateDuration,150);
@@ -5224,23 +5303,6 @@ function initA11y(){
 // ═══ S7: payday forecast, accuracy badge, multi-day select ═══
 var VERIFIED_YEARS=[2026];
 var _msel=null,_mselApply=false,_mselBypass=false;
-function parsePayDay(v){var n=parseInt(v,10);return (isFinite(n)&&n>=1&&n<=28)?n:0;}
-function _isWorkday(d){var w=d.getDay();return w!==0&&w!==6&&!isHol(dateKey(d.getFullYear(),d.getMonth(),d.getDate()));}
-function paydayFor(y,m,D){var d=new Date(y,m,D);while(!_isWorkday(d)) d.setDate(d.getDate()-1);return d;}
-// next payday on or after `from`; the salary of month (y,m) is assumed to be paid in that same month
-function nextPayday(from,D,following){
-  if(!D) return null;
-  var t=new Date(from.getFullYear(),from.getMonth(),from.getDate());
-  for(var off=0;off<4;off++){
-    var b=new Date(t.getFullYear(),t.getMonth()+off,1),d=paydayFor(b.getFullYear(),b.getMonth(),D);
-    if(d>=t){
-      // following = true: the payday in month b settles the salary of the month before b
-      var sm=following?new Date(b.getFullYear(),b.getMonth()-1,1):b;
-      return {date:d,y:sm.getFullYear(),m:sm.getMonth(),adjusted:d.getDate()!==D};
-    }
-  }
-  return null;
-}
 function renderPayday(){
   var el=document.getElementById('forecast-pay'),inp=document.getElementById('pay-day');if(!el||!inp) return;
   var np=nextPayday(new Date(),parsePayDay(inp.value),(document.getElementById('pay-month')||{}).value==='next');
@@ -5337,8 +5399,6 @@ function renderLegend(){
   var _rl=document.querySelector('[data-i18n="rlOTHours"]');if(_rl)_rl.textContent=T.rlOTHours.replace(/&gt;/g,'>').replace('{h}',_otFmt(_otStart()));
   ['leg-middle','leg-late','leg-latenight','leg-holiday'].forEach(function(id){var e=document.getElementById(id);if(e){if(L.approx)e.setAttribute('title',T.legTemplate);else e.removeAttribute('title');}});
 }
-// Round to cents, halves away from zero; the tiny epsilon makes 1.005 and 2.675 round the way decimal arithmetic does.
-function _c2(x){var s=x<0?-1:1;return s*Math.round(Math.abs(x)*100+1e-7)/100;}
 // ═══ SMALL GAPS: redacted last error, dialog focus handling, calendar keyboard navigation ═══
 // Diagnostics: strip quoted fragments (they can contain user text), long digit runs and control characters from an error message.
 function _redactErr(m){return String(m).replace(/[\u0000-\u001f]+/g,' ').replace(/(["'`])[^"'`]*\1/g,'\u2026').replace(/[\u2018\u201c][^\u2018\u2019\u201c\u201d]*[\u2019\u201d]/g,'\u2026').replace(/\d{4,}/g,'#').slice(0,120);}
@@ -5462,27 +5522,6 @@ function _showToast(msg,duration){
 }
 
 // ═══ AZG REST PERIOD CHECKER ═══
-// Possible-issue check for the daily rest period (below 11 h between consecutive shifts).
-// Sources (RIS): AZG §12 Abs 1 (11 h), Abs 2 (collective agreement may shorten to 8 h), Abs 2c (shift change) https://ris.bka.gv.at/Dokumente/Bundesnormen/NOR40177198/NOR40177198.pdf
-// KA-AZG §7 Abs 1 (11 h, hospital staff); Abs 2 (4 h extension within 10 days) is NOT modelled; text read via https://www.jusline.at/gesetz/kaazg/paragraf/7 on 2026-11-16, RIS: BGBl I 1997/8 idF I 2014/76.
-// Wording must stay "possible issue": collective/works agreements and exceptions can differ.
-function getAZGViolations(){
-  var violations={};
-  var keys=Object.keys(shifts).sort();
-  var REST_TYPES=new Set(['normal','middle','late','latenight','holiday','callin']);
-  for(var i=1;i<keys.length;i++){
-    var kPrev=keys[i-1], kCur=keys[i];
-    var shPrev=shifts[kPrev], shCur=shifts[kCur];
-    if(!shPrev||!shCur)continue;
-    if(!REST_TYPES.has(shPrev.type)||!REST_TYPES.has(shCur.type))continue;
-    var prevDate=new Date(kPrev+'T'+shPrev.end+':00');
-    var curDate=new Date(kCur+'T'+shCur.start+':00');
-    if(shPrev.end<=shPrev.start) prevDate.setDate(prevDate.getDate()+1);
-    var restH=(curDate-prevDate)/3600000;
-    if(restH>0&&restH<11) violations[kCur]={restH:restH.toFixed(1),prevKey:kPrev};
-  }
-  return violations;
-}
 
 // ═══ DUPLICATE TO NEXT DAY ═══
 function duplicateToNextDay(){
