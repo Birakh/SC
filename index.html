@@ -2418,7 +2418,7 @@ function removeGradeEntry(ym){
 }
 
 function saveGradeHistory(){
-  try{localStorage.setItem('sp_grades',JSON.stringify(gradeHistory));}catch(e){}
+  try{_store('sp_grades',JSON.stringify(gradeHistory));}catch(e){}
   markDirty(true);
 }
 
@@ -3252,7 +3252,7 @@ function saveOT(){
   var entry=_otEntry(mk);
   if(!isNaN(v)&&v>=0) entry.taken=v; else entry.taken=0;
   otData[mk]=entry;
-  try{localStorage.setItem('sp_ot',JSON.stringify(otData));}catch(e){}
+  try{_store('sp_ot',JSON.stringify(otData));}catch(e){}
   renderOT();
 }
 function setOTType(type){
@@ -3260,7 +3260,7 @@ function setOTType(type){
   var entry=_otEntry(mk);
   entry.type=type;
   otData[mk]=entry;
-  try{localStorage.setItem('sp_ot',JSON.stringify(otData));}catch(e){}
+  try{_store('sp_ot',JSON.stringify(otData));}catch(e){}
   renderOT();
 }
 
@@ -3459,7 +3459,7 @@ function countSick(y,m){var p=monthKey(y,m),n=0;Object.keys(shifts).forEach(func
 // 'YYYY-MM' -> gross amount (+/-). SV is charged in the month paid; tax at the marginal rate (matches 4 real payslips).
 var corrections={};
 function loadCorrections(){var r=_readJSON('sp_corrections',null);if(r)corrections=sanitizeCorrections(r);}
-function saveCorrections(){try{localStorage.setItem('sp_corrections',JSON.stringify(corrections));}catch(e){}}
+function saveCorrections(){try{_store('sp_corrections',JSON.stringify(corrections));}catch(e){}}
 function getCorrection(y,m){return corrections[monthKey(y,m)]||0;}
 function setCorrection(val){
   var v=parseFloat(val),k=monthKey(currentYear,currentMonth);
@@ -3483,7 +3483,7 @@ function toggleCardEdit(){
 var hiddenCards=[]; // keys of built-in quick cards the user hid - persisted in sp_hidden_cards
 var CARD_KEYS=['early','middle','late','latenight','night','long','ruf1','ruf2','callin','leave','sick','holiday'];
 function loadHiddenCards(){var r=_readJSON('sp_hidden_cards',null);if(r)hiddenCards=sanitizeHidden(r);}
-function saveHiddenCards(){try{localStorage.setItem('sp_hidden_cards',JSON.stringify(hiddenCards));}catch(e){}}
+function saveHiddenCards(){try{_store('sp_hidden_cards',JSON.stringify(hiddenCards));}catch(e){}}
 function hideCard(key,ev){if(ev&&ev.stopPropagation)ev.stopPropagation();if(hiddenCards.indexOf(key)<0)hiddenCards.push(key);saveHiddenCards();_refreshCards();}
 function showAllCards(){hiddenCards=[];saveHiddenCards();_refreshCards();}
 
@@ -3491,7 +3491,7 @@ function showAllCards(){hiddenCards=[];saveHiddenCards();_refreshCards();}
 var customCards=[]; // [{id,name,type,start,end}] - persisted in sp_custom_cards
 var CARD_TYPES=['normal','middle','late','latenight','holiday','leave','sick','ruf','callin'];
 function loadCustomCards(){var r=_readJSON('sp_custom_cards',null);if(r)customCards=sanitizeCards(r);}
-function saveCustomCards(){try{localStorage.setItem('sp_custom_cards',JSON.stringify(customCards));}catch(e){}}
+function saveCustomCards(){try{_store('sp_custom_cards',JSON.stringify(customCards));}catch(e){}}
 function _ccEsc(s){var d=document.createElement('div');d.textContent=String(s);return d.innerHTML;}
 function _refreshCards(){markDirty(true);try{renderModalPresets(getActiveKVRules(),getKVShifts(),getSettings());}catch(e){}}
 function addCustomCard(){
@@ -4015,9 +4015,10 @@ function restorePrevBackup(){
   try{
     var p=prepareState(snap.data);
     takeSnapshot(); // the data being replaced becomes the new safety copy, so this is reversible
+    _acceptRev();
     shifts=p.shifts;actuals=p.actuals;otData=p.otData;gradeHistory=p.gradeHistory;
     saveData();saveGradeHistory();
-    try{localStorage.setItem('sp_ot',JSON.stringify(otData));}catch(ex){}
+    try{_store('sp_ot',JSON.stringify(otData));}catch(ex){}
     applyExtras(p,true);
     renderAll();renderGradeHistory();renderTemplates();
   }catch(err){alert('\u2717 '+err.message);}
@@ -4054,30 +4055,51 @@ function exportRawData(){
   a.href=url;a.download='paychecker-raw-'+new Date().toISOString().slice(0,10)+'.json';
   a.click();URL.revokeObjectURL(url);
 }
-function saveData(){
+// ═══ WRITE SAFETY: the one write path for all user data ═══
+// _store() refuses to overwrite data that another window or tab saved after this one loaded (sp_rev check),
+// refuses to write when the stored data is from a newer app version, and tells the user when a write fails.
+var DATA_KEYS=['sp_shifts','sp_actuals','sp_ot','sp_grades','sp_templates','sp_corrections','sp_custom_cards','sp_hidden_cards','sp_settings'];
+var _REV=(function(){try{return localStorage.getItem('sp_rev');}catch(e){return null;}})();
+var _WARN_NEAR=null;
+function _curRev(){try{return localStorage.getItem('sp_rev');}catch(e){return null;}}
+function _warnEl(){var w=document.getElementById('storage-warn');if(w&&_WARN_NEAR===null)_WARN_NEAR=w.textContent;return w;}
+function _showWarn(text){var w=_warnEl();if(!w)return;w.textContent=text;w.style.display='';}
+function _hideWarn(){var w=_warnEl();if(w)w.style.display='none';}
+function showSaveFail(){var m;try{m=I18N[getLang()].saveFailMsg;}catch(e){}_showWarn(m||'\u26a0\ufe0f Storage full or blocked \u2014 changes not saved. Export a backup immediately!');}
+function showConflict(){var el=document.getElementById('conflict-banner');if(el)el.style.display='';}
+function hideConflict(){var el=document.getElementById('conflict-banner');if(el)el.style.display='none';}
+function _acceptRev(){_REV=_curRev();hideConflict();}
+function _store(key,value){
   try{
-    var payload=JSON.stringify(shifts)+JSON.stringify(actuals);
-    if(payload.length>4000000){
-      var warn=document.getElementById('storage-warn');
-      if(warn) warn.style.display='';
-    } else {
-      var warn=document.getElementById('storage-warn');
-      if(warn) warn.style.display='none';
-    }
-    localStorage.setItem('sp_shifts',JSON.stringify(shifts));
-    localStorage.setItem('sp_actuals',JSON.stringify(actuals));
-    markDirty(true);
-  }catch(e){
-    var warn=document.getElementById('storage-warn');
-    if(warn){warn.style.display='';warn.textContent='⚠️ '+bi('Storage full \u2014 export a backup immediately!','Speicher voll \u2014 exportiere sofort ein Backup!');}
-  }
+    if(DATA_NEWER){_showBoundary('newer');return false;}
+    if(_curRev()!==_REV){showConflict();return false;}
+    localStorage.setItem(key,value);
+    var r=Date.now()+'.'+Math.floor(Math.random()*1e6);
+    localStorage.setItem('sp_rev',r);_REV=r;
+    return true;
+  }catch(e){showSaveFail();return false;}
 }
+function persistAll(){
+  saveData();_saveSettings();saveGradeHistory();saveTemplates();saveCorrections();saveCustomCards();saveHiddenCards();
+  _store('sp_ot',JSON.stringify(otData));
+}
+function conflictReload(){location.reload();}
+function conflictKeep(){_acceptRev();persistAll();}
+try{window.addEventListener('storage',function(e){if(e.key==='sp_rev'&&e.newValue!==_REV)showConflict();});}catch(e){}
+function saveData(){
+  var js=JSON.stringify(shifts),ja=JSON.stringify(actuals);
+  if(!(_store('sp_shifts',js)&&_store('sp_actuals',ja))) return;
+  _warnEl();
+  if(js.length+ja.length>4000000) _showWarn(_WARN_NEAR); else _hideWarn();
+  markDirty(true);
+}
+
 function markDirty(isDirty){
   try{localStorage.setItem('sp_dirty',isDirty?'1':'0');}catch(e){}
   var dot=document.getElementById('dirty-dot');
   if(dot) dot.className='sync-dirty-dot'+(isDirty?' show':'');
 }
-function _saveSettings(){try{localStorage.setItem('sp_settings',JSON.stringify({grade:document.getElementById('grade').value,thresh:document.getElementById('thresh').value,rufRate:document.getElementById('ruf-rate').value,callinMult:document.getElementById('callin-mult').value,rufWknd:document.getElementById('ruf-wknd').value,middleS:document.getElementById('middle-suppl').value,lateS:document.getElementById('late-suppl').value,hazard:document.getElementById('hazard-allow').value,szMonth1:document.getElementById('sz-month1').value,szMonth2:document.getElementById('sz-month2').value,urlaubDays:document.getElementById('urlaub-days').value,showEmployerCosts:document.getElementById('show-employer-costs').checked,brRate:document.getElementById('br-rate').value,rufSVBase:document.getElementById('ruf-sv-base').checked,salaryModel:document.getElementById('salary-model').value,wbfRate:document.getElementById('wbf-rate').value,payDay:document.getElementById('pay-day').value,workPct:document.getElementById('work-pct').value,payMonth:document.getElementById('pay-month').value,stEarly:_stGet('early'),stMiddle:_stGet('middle'),stLate:_stGet('late'),stNight:_stGet('night'),stLong:_stGet('long'),stOn1:_stGet('on1'),stOn2:_stGet('on2'),stHol:_stGet('hol'),otStart:document.getElementById('ot-start').value,otMax:document.getElementById('ot-max').value,pendler:document.getElementById('tc-pendler').value,fambonus:document.getElementById('tc-fambonus').value,pendlerKm:document.getElementById('tc-pendler-km').value,kvPreset:document.getElementById('kv-preset').value,freeDays:getFreeDays()}));}catch(e){}}
+function _saveSettings(){try{_store('sp_settings',JSON.stringify({grade:document.getElementById('grade').value,thresh:document.getElementById('thresh').value,rufRate:document.getElementById('ruf-rate').value,callinMult:document.getElementById('callin-mult').value,rufWknd:document.getElementById('ruf-wknd').value,middleS:document.getElementById('middle-suppl').value,lateS:document.getElementById('late-suppl').value,hazard:document.getElementById('hazard-allow').value,szMonth1:document.getElementById('sz-month1').value,szMonth2:document.getElementById('sz-month2').value,urlaubDays:document.getElementById('urlaub-days').value,showEmployerCosts:document.getElementById('show-employer-costs').checked,brRate:document.getElementById('br-rate').value,rufSVBase:document.getElementById('ruf-sv-base').checked,salaryModel:document.getElementById('salary-model').value,wbfRate:document.getElementById('wbf-rate').value,payDay:document.getElementById('pay-day').value,workPct:document.getElementById('work-pct').value,payMonth:document.getElementById('pay-month').value,stEarly:_stGet('early'),stMiddle:_stGet('middle'),stLate:_stGet('late'),stNight:_stGet('night'),stLong:_stGet('long'),stOn1:_stGet('on1'),stOn2:_stGet('on2'),stHol:_stGet('hol'),otStart:document.getElementById('ot-start').value,otMax:document.getElementById('ot-max').value,pendler:document.getElementById('tc-pendler').value,fambonus:document.getElementById('tc-fambonus').value,pendlerKm:document.getElementById('tc-pendler-km').value,kvPreset:document.getElementById('kv-preset').value,freeDays:getFreeDays()}));}catch(e){}}
 function saveSettings(){
   var prev=null,now=null;
   try{prev=localStorage.getItem('sp_settings');}catch(e){}
@@ -4086,6 +4108,7 @@ function saveSettings(){
   if(prev!==null&&now!==prev&&typeof markDirty==='function')markDirty(true);
 }
 function loadData(){
+  _REV=_curRev();
   try{
     if(parseInt(localStorage.getItem('sp_schema')||'0',10)>SCHEMA_VERSION) DATA_NEWER=true;
     var s=_loadList('sp_shifts',sanitizeShifts),a=_loadList('sp_actuals',sanitizeActuals),cfg=_readJSON('sp_settings',null);
@@ -4147,9 +4170,10 @@ function clearAll(){
     }
   }
   if(!confirm(_de?'ALLE Daten l\u00f6schen? Das umfasst Schichten, Ist-Werte, \u00dcberstunden, Gradverlauf, Vorlagen und eigene Karten.':'Clear ALL data? This includes shifts, actuals, OT log, grade history, templates and custom cards.'))return;
+  _acceptRev();
   shifts={};actuals={};otData={};gradeHistory=[];shiftTemplates=[];customCards=[];saveCustomCards();hiddenCards=[];saveHiddenCards();corrections={};saveCorrections();
   saveData();saveGradeHistory();saveTemplates();
-  try{localStorage.setItem('sp_ot','{}');localStorage.removeItem('sp_prev_backup');}catch(e){}
+  try{_store('sp_ot','{}');localStorage.removeItem('sp_prev_backup');}catch(e){}
   updateRestoreBtn();
   renderAll();renderGradeHistory();renderTemplates();
 }
@@ -4419,6 +4443,11 @@ async function repoGetFile(pat,repo,branch){
   return {sha:data.sha, content:data.content.replace(/\n/g,'')};
 }
 
+
+// Remember which repository version this device last pushed or pulled. A push over a different version asks first.
+function _remoteShaGet(cfg){try{var o=JSON.parse(localStorage.getItem('sp_remote_sha')||'null');return o&&o.repo===cfg.repo&&o.branch===cfg.branch?o.sha:null;}catch(e){return null;}}
+function _remoteShaSet(cfg,sha){try{if(sha)localStorage.setItem('sp_remote_sha',JSON.stringify({repo:cfg.repo,branch:cfg.branch,sha:sha}));}catch(e){}}
+function _pullDirtyNote(){var d=false;try{d=localStorage.getItem('sp_dirty')==='1';}catch(e){}return d?'\n\n'+I18N[getLang()].syncPullDirty:'';}
 // ═══ WHAT IS BACKED UP ═══
 // Data + settings + templates/cards/corrections + display preferences. NEVER the GitHub token or the sync password.
 var SETTINGS_KEYS=['grade','thresh','rufRate','callinMult','rufWknd','middleS','lateS','hazard','szMonth1','szMonth2','urlaubDays','showEmployerCosts','brRate','rufSVBase','salaryModel','wbfRate','payDay','payMonth','workPct','stEarly','stMiddle','stLate','stNight','stLong','stOn1','stOn2','stHol','otStart','otMax','pendler','fambonus','pendlerKm','kvPreset','freeDays'];
@@ -4441,7 +4470,7 @@ function applyExtras(parsed,includeLists){
   }
   var cfg=sanitizeSettings(parsed.settings);
   if(cfg&&Object.keys(cfg).length){
-    try{localStorage.setItem('sp_settings',JSON.stringify(cfg));localStorage.setItem('sp_wizard_done','1');}catch(e){}
+    try{_store('sp_settings',JSON.stringify(cfg));localStorage.setItem('sp_wizard_done','1');}catch(e){}
     loadData();   // pushes the saved settings into the form fields
     saveSettings();
     ['wizard-overlay','onb-overlay'].forEach(function(id){var o=document.getElementById(id);if(o)o.classList.remove('open');});   // restored user needs no setup wizard
@@ -4486,6 +4515,9 @@ async function syncToRepo(){
     // Get current SHA if file already exists (required for updates, omit for creates)
     setSyncStatus('🔍 '+bi('Checking remote\u2026','Pr\u00fcfe Repository-Datei\u2026'),false);
     var existing=await repoGetFile(cfg.pat,cfg.repo,cfg.branch);
+    if(existing&&existing.sha!==_remoteShaGet(cfg)){
+      if(!confirm(_remoteShaGet(cfg)?T.syncRemoteChanged:T.syncRemoteUnknown)) throw new Error('Cancelled');
+    }
     // Auto commit message: date + current viewing month
     var today=new Date().toISOString().slice(0,10);
     var commitMsg='Backup '+today+' '+MONTH_NAMES[currentMonth]+' '+currentYear;
@@ -4494,6 +4526,7 @@ async function syncToRepo(){
     setSyncStatus('⬆ '+bi('Pushing to repo\u2026','Lade ins Repository hoch\u2026'),false);
     var resp=await fetch(repoApiUrl(cfg.repo),{method:'PUT',headers:repoHeaders(cfg.pat),body:JSON.stringify(body)});
     if(!resp.ok){var err=await resp.json();throw new Error(err.message||resp.status);}
+    try{var pj=await resp.json();_remoteShaSet(cfg,pj&&pj.content&&pj.content.sha);}catch(e){}
     setSyncStatus('✓ '+bi('Pushed \u2014 commit: ','Hochgeladen \u2014 Commit: ')+commitMsg,false);
     try{localStorage.setItem('sp_pushed',new Date().toLocaleString('de-AT')+' · '+commitMsg);}catch(e){}
     markDirty(false);
@@ -4513,7 +4546,7 @@ async function syncFromRepo(){
   if(!password){setSyncStatus('⚠ '+bi('Enter your Sync Password to decrypt.','Gib dein Sync-Passwort zum Entschl\u00fcsseln ein.'),true);return;}
   if(!isValidRepo(cfg.repo)){setSyncStatus('⚠ '+I18N[getLang()].syncBadRepo,true);return;}
   if(!isValidBranch(cfg.branch)){setSyncStatus('⚠ '+I18N[getLang()].syncBadBranch,true);return;}
-  if(!confirm('Pull from repo?\n\nThis will OVERWRITE all local shifts, actuals, OT data, templates and settings with the remote copy (settings only if the remote copy has them).')){return;}
+  if(!confirm('Pull from repo?\n\nThis will OVERWRITE all local shifts, actuals, OT data, templates and settings with the remote copy (settings only if the remote copy has them).'+_pullDirtyNote())){return;}
   setSyncStatus('⬇ '+bi('Fetching from repo\u2026','Rufe aus dem Repository ab\u2026'),false);
   try{
     var file=await repoGetFile(cfg.pat,cfg.repo,cfg.branch);
@@ -4527,12 +4560,14 @@ async function syncFromRepo(){
     if(!parsed.shifts)throw new Error('Decrypted data looks invalid — wrong password?');
     parsed=prepareState(parsed);
     if(!takeSnapshot()&&!confirm(I18N[getLang()].snapFail)) throw new Error('Cancelled');
+    _acceptRev();
     shifts=parsed.shifts;actuals=parsed.actuals||{};otData=parsed.otData||{};
     gradeHistory=parsed.gradeHistory||[];
     saveData();saveGradeHistory();
-    try{localStorage.setItem('sp_ot',JSON.stringify(otData));}catch(ex){}
+    try{_store('sp_ot',JSON.stringify(otData));}catch(ex){}
     applyExtras(parsed,true);
     markDirty(false);
+    _remoteShaSet(cfg,file.sha);
     renderAll();
     var ts=new Date().toLocaleTimeString('de-AT');
     setSyncStatus('✓ '+bi('Pulled & loaded at ','Abgerufen & geladen um ')+ts+(legacyFmt?' · '+I18N[getLang()].syncLegacy:''),false);
@@ -4580,6 +4615,7 @@ function importJSON(input){
       if(ver<4&&!confirm('This backup is version '+ver+' (current is 5). Some fields may be missing. Import anyway?'))return;
       if(!confirm('Replace ALL current data with the imported backup?\n\n'+keys.length+' shifts, '+Object.keys(parsed.actuals||{}).length+' actuals.'))return;
       if(!takeSnapshot()&&!confirm(I18N[getLang()].snapFail)) return;
+      _acceptRev();
       shifts=parsed.shifts;actuals=parsed.actuals||{};otData=parsed.otData||{};
       gradeHistory=parsed.gradeHistory||[];
       shiftTemplates=parsed.shiftTemplates||[];
@@ -4587,7 +4623,7 @@ function importJSON(input){
       if(Array.isArray(parsed.hiddenCards)){hiddenCards=sanitizeHidden(parsed.hiddenCards);saveHiddenCards();}
       if(parsed.corrections){corrections=sanitizeCorrections(parsed.corrections);saveCorrections();}
       saveData();saveGradeHistory();saveTemplates();
-      try{localStorage.setItem('sp_ot',JSON.stringify(otData));}catch(ex){}
+      try{_store('sp_ot',JSON.stringify(otData));}catch(ex){}
       applyExtras(parsed,false);
       renderAll();renderGradeHistory();renderTemplates();
       alert('✓ Import successful — '+keys.length+' shifts loaded'+(dropped>0?' ('+dropped+' invalid entries skipped)':'')+(shiftTemplates.length?' + '+shiftTemplates.length+' templates':'')+'.');
@@ -5178,7 +5214,7 @@ function loadTemplates(){
   var t=_loadList('sp_templates',sanitizeTemplates);if(t)shiftTemplates=t;
 }
 function saveTemplates(){
-  try{localStorage.setItem('sp_templates',JSON.stringify(shiftTemplates));}catch(e){}
+  try{_store('sp_templates',JSON.stringify(shiftTemplates));}catch(e){}
   markDirty(true);
   renderTemplates();
 }
@@ -6854,7 +6890,7 @@ var I18N={
     wizQKV:'Your sector / collective agreement (optional)', wizKVNone:'\u2014 Skip / not listed \u2014', wizKVHint:'Pre-fills typical shift times and rules. Only one sector is verified against real payslips; the rest are estimates. You can change this later in Settings.',
     impLink:'Impressum', impClose:'Close',
     fbLink:'Feedback', fbTitle:'Feedback / contact', fbNote:'Bugs, wrong numbers, ideas? Please send anonymised figures only \u2013 no payslips, no names, no personal data.', fbName:'Name (optional)', fbEmail:'Your email (optional, for a reply)', fbMsg:'Your message', fbSend:'Send', fbSending:'Sending\u2026', fbOk:'Thank you \u2013 message sent.', fbErr:'Sending failed. Please try again later or write to the email in the Impressum.', fbShort:'Please write a few words.',
-    fbDiag:'Include technical info (app version, sector, year, browser \u2013 no amounts)', fbWhat:'What is included?', fbCopy:'Copy technical info', fbCopied:'Copied.', diagLink:'Diagnostics', demoLink:'Demo', demoExit:'Exit demo', ebMsg:'Something went wrong. Your data stays in this browser. Export a copy now.', ebCorrupt:'Some saved data could not be read. A raw copy was kept. Export your data now.', ebNewer:'Your saved data comes from a newer app version. Do not edit it here; export a copy.', ebExport:'Export data', ebClose:'Dismiss', wizQYear:'Estimate for year', wizYearOff:'official rates', wizYearProv:'provisional rates', wizEstTitle:'Instant estimate: base salary only, no shifts, no optional levies', wizEstNet:'Net per month', wizEstParts:'Gross {g} \u2212 social insurance {s} \u2212 tax {t}', wizEstYear:'Net per year incl. bonus months', wizEstProv:'This year uses provisional values.', wizEstVerified:'Checked against real payslips for this sector (2026 rates).', mselBtn:'\u2611 Select days', mselOff:'Done selecting', mselCount:'{n} selected', mselSet:'Set shift\u2026', mselDel:'Delete', mselTitle:'Edit {n} days', undoMulti:'Selected days updated.', setPayDay:'Payday (day of month, optional)', setPayDayHint:'Choose when the salary of a month arrives. If the day falls on a weekend or public holiday, the date moves to the previous working day (assumption: check with your employer).', payMonthSame:'Salary of a month is paid in the same month', payMonthNext:'Salary of a month is paid in the following month (e.g. November salary on 1 December)', payFor:'salary for {m}', payNext:'Next payday', payAdj:'adjusted for weekend or holiday', payPlanned:'planned', payBase:'base only', accNone:'No sector selected: tap to choose', accVerified:'validated against real payslips (2026)', accVerifiedOther:'validated for 2026 only', accUnverified:'estimate, not validated against a payslip', accProv:'{y} values are provisional', azgWarn:'Possible issue: only {h} h of rest before this shift. The statutory minimum is 11 h (AZG \u00a712; KA-AZG \u00a77 for hospital staff). Collective or works agreements can differ. Please check your roster.', navPrev:'Previous month', navNext:'Next month', darkAria:'Toggle dark mode', glossQ:'What does this mean?', glossLink:'Glossary', glossTitle:'Glossary', netTopLbl:'Estimated net', undoBtn:'Undo', undoDeleted:'Shift deleted.', undoCleared:'Month cleared.', undoPattern:'Pattern applied.', gl_gross_t:'Gross (Brutto)', gl_gross_d:'Your pay before anything is deducted.', gl_net_t:'Net (Netto)', gl_net_d:'What is paid out to you after social insurance and income tax.', gl_sv_t:'Social insurance (SV)', gl_sv_d:'Compulsory contributions to health, pension and unemployment insurance, plus a few small levies, taken from your gross pay.', gl_lst_t:'Income tax (Lohnsteuer)', gl_lst_d:'Tax that your employer withholds from your pay and sends to the tax office.', gl_sz_t:'Bonus months (13th and 14th salary)', gl_sz_d:'Extra yearly payments, usually paid in June and November, that are taxed differently from regular monthly pay.', gl_kv_t:'Collective agreement (Kollektivvertrag, KV)', gl_kv_d:'The agreement for your sector that sets minimum pay and many supplements. Your payslip follows it.', gl_suppl_t:'Supplement (Zuschlag)', gl_suppl_d:'Extra pay for work at certain times, for example nights, Sundays or public holidays. Which ones apply depends on your collective agreement.', gl_call_t:'On-call (Rufbereitschaft) and call-in (Rufeinsatz)', gl_call_d:'On-call means being reachable outside your hours. A call-in is when you are actually called to work.', wizEstUnverified:'Estimate only: not checked against a payslip for your sector.', btnRestorePrev:'\u21a9 Restore data from before the last import/pull', restorePrevAsk:'Replace current data with the copy taken before the last import or pull?', snapFail:'No safety copy could be kept (storage full). Continue and overwrite anyway?', demoBanner:'Demo mode: fake data, nothing is saved or synced. Your own data is untouched.', demoNoSync:'Sync is disabled in demo mode.', demoFail:'Demo mode is not available in this browser.', diagTitle:'Technical info', diagNote:'Preview of what Copy puts on the clipboard: versions and names of settings only. No amounts, notes, card names, token or password. Nothing is sent anywhere.',
+    fbDiag:'Include technical info (app version, sector, year, browser \u2013 no amounts)', fbWhat:'What is included?', fbCopy:'Copy technical info', fbCopied:'Copied.', diagLink:'Diagnostics', demoLink:'Demo', demoExit:'Exit demo', conflictMsg:'Your data was changed in another window or tab. Saving here would overwrite those changes.', conflictReload:'Load the newer data', conflictKeep:'Keep this window\'s data', saveFailMsg:'\u26a0\ufe0f Storage full or blocked \u2014 changes not saved. Export a backup immediately!', syncRemoteChanged:'The copy in the repository changed since you last synced (another device?). Pushing now replaces it. Older versions stay in the repository history.\n\nPush anyway?', syncRemoteUnknown:'This device has not synced with the repository copy yet, and the repository already has data. Pushing now replaces it with this device\'s data. Older versions stay in the repository history.\n\nPush anyway?', syncPullDirty:'You have local changes that are not pushed yet. They will be replaced (a safety copy is kept).', ebMsg:'Something went wrong. Your data stays in this browser. Export a copy now.', ebCorrupt:'Some saved data could not be read. A raw copy was kept. Export your data now.', ebNewer:'Your saved data comes from a newer app version. Do not edit it here; export a copy.', ebExport:'Export data', ebClose:'Dismiss', wizQYear:'Estimate for year', wizYearOff:'official rates', wizYearProv:'provisional rates', wizEstTitle:'Instant estimate: base salary only, no shifts, no optional levies', wizEstNet:'Net per month', wizEstParts:'Gross {g} \u2212 social insurance {s} \u2212 tax {t}', wizEstYear:'Net per year incl. bonus months', wizEstProv:'This year uses provisional values.', wizEstVerified:'Checked against real payslips for this sector (2026 rates).', mselBtn:'\u2611 Select days', mselOff:'Done selecting', mselCount:'{n} selected', mselSet:'Set shift\u2026', mselDel:'Delete', mselTitle:'Edit {n} days', undoMulti:'Selected days updated.', setPayDay:'Payday (day of month, optional)', setPayDayHint:'Choose when the salary of a month arrives. If the day falls on a weekend or public holiday, the date moves to the previous working day (assumption: check with your employer).', payMonthSame:'Salary of a month is paid in the same month', payMonthNext:'Salary of a month is paid in the following month (e.g. November salary on 1 December)', payFor:'salary for {m}', payNext:'Next payday', payAdj:'adjusted for weekend or holiday', payPlanned:'planned', payBase:'base only', accNone:'No sector selected: tap to choose', accVerified:'validated against real payslips (2026)', accVerifiedOther:'validated for 2026 only', accUnverified:'estimate, not validated against a payslip', accProv:'{y} values are provisional', azgWarn:'Possible issue: only {h} h of rest before this shift. The statutory minimum is 11 h (AZG \u00a712; KA-AZG \u00a77 for hospital staff). Collective or works agreements can differ. Please check your roster.', navPrev:'Previous month', navNext:'Next month', darkAria:'Toggle dark mode', glossQ:'What does this mean?', glossLink:'Glossary', glossTitle:'Glossary', netTopLbl:'Estimated net', undoBtn:'Undo', undoDeleted:'Shift deleted.', undoCleared:'Month cleared.', undoPattern:'Pattern applied.', gl_gross_t:'Gross (Brutto)', gl_gross_d:'Your pay before anything is deducted.', gl_net_t:'Net (Netto)', gl_net_d:'What is paid out to you after social insurance and income tax.', gl_sv_t:'Social insurance (SV)', gl_sv_d:'Compulsory contributions to health, pension and unemployment insurance, plus a few small levies, taken from your gross pay.', gl_lst_t:'Income tax (Lohnsteuer)', gl_lst_d:'Tax that your employer withholds from your pay and sends to the tax office.', gl_sz_t:'Bonus months (13th and 14th salary)', gl_sz_d:'Extra yearly payments, usually paid in June and November, that are taxed differently from regular monthly pay.', gl_kv_t:'Collective agreement (Kollektivvertrag, KV)', gl_kv_d:'The agreement for your sector that sets minimum pay and many supplements. Your payslip follows it.', gl_suppl_t:'Supplement (Zuschlag)', gl_suppl_d:'Extra pay for work at certain times, for example nights, Sundays or public holidays. Which ones apply depends on your collective agreement.', gl_call_t:'On-call (Rufbereitschaft) and call-in (Rufeinsatz)', gl_call_d:'On-call means being reachable outside your hours. A call-in is when you are actually called to work.', wizEstUnverified:'Estimate only: not checked against a payslip for your sector.', btnRestorePrev:'\u21a9 Restore data from before the last import/pull', restorePrevAsk:'Replace current data with the copy taken before the last import or pull?', snapFail:'No safety copy could be kept (storage full). Continue and overwrite anyway?', demoBanner:'Demo mode: fake data, nothing is saved or synced. Your own data is untouched.', demoNoSync:'Sync is disabled in demo mode.', demoFail:'Demo mode is not available in this browser.', diagTitle:'Technical info', diagNote:'Preview of what Copy puts on the clipboard: versions and names of settings only. No amounts, notes, card names, token or password. Nothing is sent anywhere.',
     rlCorr:'Prior-month correction (gross, +/\u2212)', rlCorrNet:'\u00a0\u00a0\u2192 net effect (after SV and tax)', corrHint:'Retro lines on your payslip (e.g. "09*Ausfallsentgelt"): SV is charged this month, tax at your marginal rate.',
     pscTitle:'\ud83e\uddfe Payslip comparison \u2014 enter your actual values', pscHint:'Use "Summe Bez\u00fcge" (before the works-council levy) as gross, the monthly part only \u2013 no Sonderzahlung. Retro lines ("NN*") belong in the correction field above.', pscGross:'Actual gross (\u20ac)', pscSV:'Actual SV total (\u20ac)', pscLST:'Actual income tax (\u20ac)', pscNet:'Actual net (\u20ac)', pscClear:'Clear',
     exLink:'How is this calculated?', exTitle:'How is this calculated?',
@@ -7159,7 +7195,7 @@ var I18N={
     wizQKV:'Deine Branche / dein Kollektivvertrag (optional)', wizKVNone:'\u2014 \u00dcberspringen / nicht aufgelistet \u2014', wizKVHint:'F\u00fcllt typische Dienstzeiten und Regeln vor. Nur eine Branche ist mit echten Gehaltsabrechnungen gepr\u00fcft, die anderen sind Sch\u00e4tzungen. \u00c4nderbar in den Einstellungen.',
     impLink:'Impressum', impClose:'Schlie\u00dfen',
     fbLink:'Feedback', fbTitle:'Feedback / Kontakt', fbNote:'Fehler, falsche Zahlen, Ideen? Bitte nur anonymisierte Werte senden \u2013 keine Gehaltsabrechnungen, keine Namen, keine pers\u00f6nlichen Daten.', fbName:'Name (optional)', fbEmail:'Deine E-Mail (optional, f\u00fcr eine Antwort)', fbMsg:'Deine Nachricht', fbSend:'Senden', fbSending:'Wird gesendet\u2026', fbOk:'Danke \u2013 Nachricht gesendet.', fbErr:'Senden fehlgeschlagen. Bitte sp\u00e4ter erneut versuchen oder an die E-Mail im Impressum schreiben.', fbShort:'Bitte schreibe ein paar Worte.',
-    fbDiag:'Technische Infos mitsenden (App-Version, Branche, Jahr, Browser \u2013 keine Betr\u00e4ge)', fbWhat:'Was wird mitgesendet?', fbCopy:'Technische Infos kopieren', fbCopied:'Kopiert.', diagLink:'Diagnose', demoLink:'Demo', demoExit:'Demo beenden', ebMsg:'Etwas ist schiefgelaufen. Deine Daten bleiben in diesem Browser. Exportiere jetzt eine Kopie.', ebCorrupt:'Einige gespeicherte Daten konnten nicht gelesen werden. Eine Rohkopie wurde behalten. Exportiere jetzt deine Daten.', ebNewer:'Deine gespeicherten Daten stammen aus einer neueren App-Version. Bearbeite sie hier nicht; exportiere eine Kopie.', ebExport:'Daten exportieren', ebClose:'Schlie\u00dfen', wizQYear:'Sch\u00e4tzung f\u00fcr das Jahr', wizYearOff:'offizielle Werte', wizYearProv:'vorl\u00e4ufige Werte', wizEstTitle:'Sofortsch\u00e4tzung: nur Grundgehalt, keine Dienste, keine optionalen Abz\u00fcge', wizEstNet:'Netto pro Monat', wizEstParts:'Brutto {g} \u2212 Sozialversicherung {s} \u2212 Steuer {t}', wizEstYear:'Netto pro Jahr inkl. Sonderzahlungen', wizEstProv:'F\u00fcr dieses Jahr gelten vorl\u00e4ufige Werte.', wizEstVerified:'Mit echten Gehaltsabrechnungen f\u00fcr diesen Bereich gepr\u00fcft (Werte 2026).', mselBtn:'\u2611 Tage ausw\u00e4hlen', mselOff:'Fertig', mselCount:'{n} ausgew\u00e4hlt', mselSet:'Dienst setzen\u2026', mselDel:'L\u00f6schen', mselTitle:'{n} Tage bearbeiten', undoMulti:'Ausgew\u00e4hlte Tage ge\u00e4ndert.', setPayDay:'Zahltag (Tag im Monat, optional)', setPayDayHint:'W\u00e4hle, wann das Gehalt eines Monats eintrifft. F\u00e4llt der Tag auf ein Wochenende oder einen Feiertag, wird der vorherige Werktag verwendet (Annahme: frag deinen Arbeitgeber).', payMonthSame:'Das Gehalt eines Monats wird im selben Monat ausgezahlt', payMonthNext:'Das Gehalt eines Monats wird im Folgemonat ausgezahlt (z. B. Novembergehalt am 1. Dezember)', payFor:'Gehalt f\u00fcr {m}', payNext:'N\u00e4chster Zahltag', payAdj:'an Wochenende oder Feiertag angepasst', payPlanned:'geplant', payBase:'nur Grundgehalt', accNone:'Kein Bereich gew\u00e4hlt: tippen zum Ausw\u00e4hlen', accVerified:'mit echten Gehaltsabrechnungen gepr\u00fcft (2026)', accVerifiedOther:'nur f\u00fcr 2026 gepr\u00fcft', accUnverified:'Sch\u00e4tzung, nicht mit einer Gehaltsabrechnung gepr\u00fcft', accProv:'Werte {y} sind vorl\u00e4ufig', azgWarn:'M\u00f6gliches Problem: nur {h} h Ruhezeit vor diesem Dienst. Die gesetzliche Mindestruhezeit betr\u00e4gt 11 h (AZG \u00a7 12; KA-AZG \u00a7 7 f\u00fcr Krankenanstalten). Kollektiv- oder Betriebsvereinbarungen k\u00f6nnen abweichen. Bitte pr\u00fcfe deinen Dienstplan.', navPrev:'Voriger Monat', navNext:'N\u00e4chster Monat', darkAria:'Dunkelmodus umschalten', glossQ:'Was bedeutet das?', glossLink:'Glossar', glossTitle:'Glossar', netTopLbl:'Voraussichtliches Netto', undoBtn:'R\u00fcckg\u00e4ngig', undoDeleted:'Dienst gel\u00f6scht.', undoCleared:'Monat geleert.', undoPattern:'Muster angewendet.', gl_gross_t:'Brutto', gl_gross_d:'Dein Lohn vor allen Abz\u00fcgen.', gl_net_t:'Netto', gl_net_d:'Der Betrag, der dir nach Sozialversicherung und Lohnsteuer ausgezahlt wird.', gl_sv_t:'Sozialversicherung (SV)', gl_sv_d:'Pflichtbeitr\u00e4ge zur Kranken-, Pensions- und Arbeitslosenversicherung sowie einige kleine Umlagen, die vom Bruttolohn abgezogen werden.', gl_lst_t:'Lohnsteuer (LSt)', gl_lst_d:'Steuer, die dein Arbeitgeber von deinem Lohn einbeh\u00e4lt und ans Finanzamt abf\u00fchrt.', gl_sz_t:'Sonderzahlungen (13. und 14. Gehalt)', gl_sz_d:'Zus\u00e4tzliche j\u00e4hrliche Zahlungen, meist im Juni und November, die anders besteuert werden als das laufende Monatsgehalt.', gl_kv_t:'Kollektivvertrag (KV)', gl_kv_d:'Die Vereinbarung f\u00fcr deine Branche, die Mindestlohn und viele Zuschl\u00e4ge festlegt. Deine Gehaltsabrechnung folgt ihr.', gl_suppl_t:'Zuschlag', gl_suppl_d:'Zusatzzahlung f\u00fcr Arbeit zu bestimmten Zeiten, z. B. nachts, sonntags oder an Feiertagen. Welche gelten, h\u00e4ngt von deinem Kollektivvertrag ab.', gl_call_t:'Rufbereitschaft und Rufeinsatz', gl_call_d:'Rufbereitschaft hei\u00dft, au\u00dferhalb der Arbeitszeit erreichbar zu sein. Ein Rufeinsatz liegt vor, wenn du tats\u00e4chlich zur Arbeit gerufen wirst.', wizEstUnverified:'Nur eine Sch\u00e4tzung: f\u00fcr deinen Bereich nicht mit einer Gehaltsabrechnung gepr\u00fcft.', btnRestorePrev:'\u21a9 Daten von vor dem letzten Import/Pull wiederherstellen', restorePrevAsk:'Aktuelle Daten durch die Kopie von vor dem letzten Import oder Pull ersetzen?', snapFail:'Es konnte keine Sicherheitskopie gespeichert werden (Speicher voll). Trotzdem fortfahren und \u00fcberschreiben?', demoBanner:'Demo-Modus: erfundene Daten, nichts wird gespeichert oder synchronisiert. Deine eigenen Daten bleiben unber\u00fchrt.', demoNoSync:'Synchronisieren ist im Demo-Modus deaktiviert.', demoFail:'Der Demo-Modus ist in diesem Browser nicht verf\u00fcgbar.', diagTitle:'Technische Infos', diagNote:'Vorschau dessen, was in die Zwischenablage kopiert wird: nur Versionen und Namen von Einstellungen. Keine Betr\u00e4ge, Notizen, Kartennamen, Token oder Passw\u00f6rter. Es wird nichts gesendet.',
+    fbDiag:'Technische Infos mitsenden (App-Version, Branche, Jahr, Browser \u2013 keine Betr\u00e4ge)', fbWhat:'Was wird mitgesendet?', fbCopy:'Technische Infos kopieren', fbCopied:'Kopiert.', diagLink:'Diagnose', demoLink:'Demo', demoExit:'Demo beenden', conflictMsg:'Deine Daten wurden in einem anderen Fenster oder Tab ge\u00e4ndert. Speichern hier w\u00fcrde diese \u00c4nderungen \u00fcberschreiben.', conflictReload:'Neuere Daten laden', conflictKeep:'Daten dieses Fensters behalten', saveFailMsg:'\u26a0\ufe0f Speicher voll oder blockiert \u2014 \u00c4nderungen nicht gespeichert. Exportiere sofort ein Backup!', syncRemoteChanged:'Die Kopie im Repository hat sich seit deiner letzten Synchronisierung ge\u00e4ndert (anderes Ger\u00e4t?). Hochladen ersetzt sie. \u00c4ltere Versionen bleiben im Repository-Verlauf.\n\nTrotzdem hochladen?', syncRemoteUnknown:'Dieses Ger\u00e4t wurde noch nicht mit der Repository-Kopie abgeglichen, und das Repository enth\u00e4lt bereits Daten. Hochladen ersetzt sie durch die Daten dieses Ger\u00e4ts. \u00c4ltere Versionen bleiben im Repository-Verlauf.\n\nTrotzdem hochladen?', syncPullDirty:'Du hast lokale \u00c4nderungen, die noch nicht hochgeladen sind. Sie werden ersetzt (eine Sicherheitskopie wird behalten).', ebMsg:'Etwas ist schiefgelaufen. Deine Daten bleiben in diesem Browser. Exportiere jetzt eine Kopie.', ebCorrupt:'Einige gespeicherte Daten konnten nicht gelesen werden. Eine Rohkopie wurde behalten. Exportiere jetzt deine Daten.', ebNewer:'Deine gespeicherten Daten stammen aus einer neueren App-Version. Bearbeite sie hier nicht; exportiere eine Kopie.', ebExport:'Daten exportieren', ebClose:'Schlie\u00dfen', wizQYear:'Sch\u00e4tzung f\u00fcr das Jahr', wizYearOff:'offizielle Werte', wizYearProv:'vorl\u00e4ufige Werte', wizEstTitle:'Sofortsch\u00e4tzung: nur Grundgehalt, keine Dienste, keine optionalen Abz\u00fcge', wizEstNet:'Netto pro Monat', wizEstParts:'Brutto {g} \u2212 Sozialversicherung {s} \u2212 Steuer {t}', wizEstYear:'Netto pro Jahr inkl. Sonderzahlungen', wizEstProv:'F\u00fcr dieses Jahr gelten vorl\u00e4ufige Werte.', wizEstVerified:'Mit echten Gehaltsabrechnungen f\u00fcr diesen Bereich gepr\u00fcft (Werte 2026).', mselBtn:'\u2611 Tage ausw\u00e4hlen', mselOff:'Fertig', mselCount:'{n} ausgew\u00e4hlt', mselSet:'Dienst setzen\u2026', mselDel:'L\u00f6schen', mselTitle:'{n} Tage bearbeiten', undoMulti:'Ausgew\u00e4hlte Tage ge\u00e4ndert.', setPayDay:'Zahltag (Tag im Monat, optional)', setPayDayHint:'W\u00e4hle, wann das Gehalt eines Monats eintrifft. F\u00e4llt der Tag auf ein Wochenende oder einen Feiertag, wird der vorherige Werktag verwendet (Annahme: frag deinen Arbeitgeber).', payMonthSame:'Das Gehalt eines Monats wird im selben Monat ausgezahlt', payMonthNext:'Das Gehalt eines Monats wird im Folgemonat ausgezahlt (z. B. Novembergehalt am 1. Dezember)', payFor:'Gehalt f\u00fcr {m}', payNext:'N\u00e4chster Zahltag', payAdj:'an Wochenende oder Feiertag angepasst', payPlanned:'geplant', payBase:'nur Grundgehalt', accNone:'Kein Bereich gew\u00e4hlt: tippen zum Ausw\u00e4hlen', accVerified:'mit echten Gehaltsabrechnungen gepr\u00fcft (2026)', accVerifiedOther:'nur f\u00fcr 2026 gepr\u00fcft', accUnverified:'Sch\u00e4tzung, nicht mit einer Gehaltsabrechnung gepr\u00fcft', accProv:'Werte {y} sind vorl\u00e4ufig', azgWarn:'M\u00f6gliches Problem: nur {h} h Ruhezeit vor diesem Dienst. Die gesetzliche Mindestruhezeit betr\u00e4gt 11 h (AZG \u00a7 12; KA-AZG \u00a7 7 f\u00fcr Krankenanstalten). Kollektiv- oder Betriebsvereinbarungen k\u00f6nnen abweichen. Bitte pr\u00fcfe deinen Dienstplan.', navPrev:'Voriger Monat', navNext:'N\u00e4chster Monat', darkAria:'Dunkelmodus umschalten', glossQ:'Was bedeutet das?', glossLink:'Glossar', glossTitle:'Glossar', netTopLbl:'Voraussichtliches Netto', undoBtn:'R\u00fcckg\u00e4ngig', undoDeleted:'Dienst gel\u00f6scht.', undoCleared:'Monat geleert.', undoPattern:'Muster angewendet.', gl_gross_t:'Brutto', gl_gross_d:'Dein Lohn vor allen Abz\u00fcgen.', gl_net_t:'Netto', gl_net_d:'Der Betrag, der dir nach Sozialversicherung und Lohnsteuer ausgezahlt wird.', gl_sv_t:'Sozialversicherung (SV)', gl_sv_d:'Pflichtbeitr\u00e4ge zur Kranken-, Pensions- und Arbeitslosenversicherung sowie einige kleine Umlagen, die vom Bruttolohn abgezogen werden.', gl_lst_t:'Lohnsteuer (LSt)', gl_lst_d:'Steuer, die dein Arbeitgeber von deinem Lohn einbeh\u00e4lt und ans Finanzamt abf\u00fchrt.', gl_sz_t:'Sonderzahlungen (13. und 14. Gehalt)', gl_sz_d:'Zus\u00e4tzliche j\u00e4hrliche Zahlungen, meist im Juni und November, die anders besteuert werden als das laufende Monatsgehalt.', gl_kv_t:'Kollektivvertrag (KV)', gl_kv_d:'Die Vereinbarung f\u00fcr deine Branche, die Mindestlohn und viele Zuschl\u00e4ge festlegt. Deine Gehaltsabrechnung folgt ihr.', gl_suppl_t:'Zuschlag', gl_suppl_d:'Zusatzzahlung f\u00fcr Arbeit zu bestimmten Zeiten, z. B. nachts, sonntags oder an Feiertagen. Welche gelten, h\u00e4ngt von deinem Kollektivvertrag ab.', gl_call_t:'Rufbereitschaft und Rufeinsatz', gl_call_d:'Rufbereitschaft hei\u00dft, au\u00dferhalb der Arbeitszeit erreichbar zu sein. Ein Rufeinsatz liegt vor, wenn du tats\u00e4chlich zur Arbeit gerufen wirst.', wizEstUnverified:'Nur eine Sch\u00e4tzung: f\u00fcr deinen Bereich nicht mit einer Gehaltsabrechnung gepr\u00fcft.', btnRestorePrev:'\u21a9 Daten von vor dem letzten Import/Pull wiederherstellen', restorePrevAsk:'Aktuelle Daten durch die Kopie von vor dem letzten Import oder Pull ersetzen?', snapFail:'Es konnte keine Sicherheitskopie gespeichert werden (Speicher voll). Trotzdem fortfahren und \u00fcberschreiben?', demoBanner:'Demo-Modus: erfundene Daten, nichts wird gespeichert oder synchronisiert. Deine eigenen Daten bleiben unber\u00fchrt.', demoNoSync:'Synchronisieren ist im Demo-Modus deaktiviert.', demoFail:'Der Demo-Modus ist in diesem Browser nicht verf\u00fcgbar.', diagTitle:'Technische Infos', diagNote:'Vorschau dessen, was in die Zwischenablage kopiert wird: nur Versionen und Namen von Einstellungen. Keine Betr\u00e4ge, Notizen, Kartennamen, Token oder Passw\u00f6rter. Es wird nichts gesendet.',
     rlCorr:'Korrektur Vormonat (brutto, +/\u2212)', rlCorrNet:'\u00a0\u00a0\u2192 Nettoeffekt (nach SV und Steuer)', corrHint:'Nachverrechnete Zeilen auf deiner Abrechnung (z. B. "09*Ausfallsentgelt"): SV wird in diesem Monat abgezogen, Lohnsteuer mit dem Grenzsteuersatz.',
     pscTitle:'\ud83e\uddfe Abrechnungsvergleich \u2014 trage deine tats\u00e4chlichen Werte ein', pscHint:'Als Brutto "Summe Bez\u00fcge" (vor der Betriebsratsumlage) verwenden, nur den Monatsteil \u2013 ohne Sonderzahlung. Nachverrechnete Zeilen ("NN*") geh\u00f6ren ins Korrekturfeld oben.', pscGross:'Tats\u00e4chliches Brutto (\u20ac)', pscSV:'Tats\u00e4chliche SV gesamt (\u20ac)', pscLST:'Tats\u00e4chliche Lohnsteuer (\u20ac)', pscNet:'Tats\u00e4chliches Netto (\u20ac)', pscClear:'Leeren',
     exLink:'Wie wird das berechnet?', exTitle:'Wie wird das berechnet?',
@@ -7831,6 +7867,13 @@ applyLang();loadData();loadTemplates();loadCustomCards();loadHiddenCards();loadC
 </script>
 <!-- Storage warning banner -->
 <div id="storage-warn" style="display:none;position:fixed;bottom:0;left:0;right:0;background:#c0392b;color:#fff;font-size:12px;padding:8px 16px;text-align:center;z-index:500">⚠️ Storage approaching limit (4MB) — export a JSON backup and consider clearing old years.</div>
+
+<!-- Data-conflict banner: another window or tab saved newer data -->
+<div id="conflict-banner" role="alert" style="display:none;position:fixed;bottom:0;left:0;right:0;background:#8e2b1f;color:#fff;font-size:13px;padding:10px 16px calc(10px + env(safe-area-inset-bottom,0px));text-align:center;z-index:501">
+  <div data-i18n="conflictMsg" style="margin-bottom:6px">Your data was changed in another window or tab. Saving here would overwrite those changes.</div>
+  <button type="button" data-i18n="conflictReload" onclick="conflictReload()" style="min-height:44px;padding:0 14px;margin:2px 4px;border:1px solid #fff;border-radius:8px;background:#fff;color:#8e2b1f;font-weight:600;font-size:13px;cursor:pointer">Load the newer data</button>
+  <button type="button" data-i18n="conflictKeep" onclick="conflictKeep()" style="min-height:44px;padding:0 14px;margin:2px 4px;border:1px solid #fff;border-radius:8px;background:transparent;color:#fff;font-weight:600;font-size:13px;cursor:pointer">Keep this window's data</button>
+</div>
 
 </body>
 </html>
