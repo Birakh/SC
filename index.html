@@ -726,6 +726,23 @@ body.dark .tc-extra-box{background:#2a2a2e}
 body.dark .kv-badge-verified{background:#1b3a1f;color:#81c784;border-color:#388e3c}
 body.dark .kv-badge-unverified{background:#3a2e00;color:#ffca28;border-color:#f9a825}
 body.dark .kv-badge-none{background:rgba(255,255,255,.06);color:#666;border-color:#444}
+/* calculation audit (explanation page) */
+.aud-intro{font-size:11.5px;line-height:1.5;margin:6px 0 8px}
+.aud-legend{display:flex;flex-wrap:wrap;gap:4px;margin:0 0 8px}
+.aud-group{margin:0 0 8px;border:.5px solid #d6d6cf;border-radius:8px;padding:6px 8px;background:#fff}
+.aud-group>summary{cursor:pointer;font-weight:600;font-size:12px;display:flex;justify-content:space-between;gap:8px;align-items:baseline}
+.aud-group>summary .aud-tot{font-variant-numeric:tabular-nums;white-space:nowrap}
+.aud-row{padding:5px 0;border-top:.5px solid #e6e6e0;font-size:11.5px}
+.aud-top{display:flex;justify-content:space-between;gap:8px;align-items:baseline}
+.aud-amt{font-variant-numeric:tabular-nums;white-space:nowrap;font-weight:600}
+.aud-rule{color:#555;margin-top:2px;line-height:1.45}
+.aud-badge{display:inline-block;font-size:10px;line-height:1;padding:3px 6px;border-radius:99px;margin-left:6px;border:1px solid currentColor;white-space:nowrap;font-weight:600;vertical-align:1px}
+.aud-verified{color:#1d6b3a}.aud-official{color:#185fa5}.aud-estimated{color:#865400}.aud-provisional{color:#a33c1d}.aud-unverified{color:#7a2d7a}.aud-input{color:#555}.aud-notmodelled{color:#555;border-style:dashed}
+.aud-nm{margin:6px 0 0 16px;padding:0;font-size:11.5px;line-height:1.5}
+body.dark .aud-group{background:#232326;border-color:#3a3a3e}
+body.dark .aud-row{border-top-color:#34343a}
+body.dark .aud-rule{color:#b0b0a8}
+body.dark .aud-verified{color:#6fd08f}body.dark .aud-official{color:#7fb6f0}body.dark .aud-estimated{color:#e0b050}body.dark .aud-provisional{color:#f08a6a}body.dark .aud-unverified{color:#d79be0}body.dark .aud-input{color:#bbb}body.dark .aud-notmodelled{color:#bbb}
 </style>
 </head>
 <body>
@@ -1715,6 +1732,7 @@ body.dark .kv-badge-none{background:rgba(255,255,255,.06);color:#666;border-colo
 <div class="disc-overlay" id="explain-overlay" role="dialog" aria-modal="true" aria-labelledby="ex-title" onclick="closeExplain()">
   <div class="disc-box" onclick="event.stopPropagation()">
     <h2 id="ex-title" data-i18n="exTitle">How is this calculated?</h2>
+    <div class="disc-body" id="ex-audit"></div>
     <div class="disc-body" id="ex-body"></div>
     <button class="mbtn primary" onclick="closeExplain()" data-i18n="impClose">Close</button>
   </div>
@@ -2037,14 +2055,14 @@ body.dark .kv-badge-none{background:rgba(255,255,255,.06);color:#666;border-colo
   "vab": 496,
   "ovt": {
    "hours": 15,
-   "cap": 200
+   "cap": 170
   },
   "pendlerEuroKm": 6,
   "szFreibetrag": 620,
   "szRate": 0.06,
   "szFreigrenze": 2615,
   "wkPauschale": 132,
-  "sourcesChecked": "2026-11-20",
+  "sourcesChecked": "2026-11-27",
   "sources": {
    "hbgl": [
     "https://www.oesterreich.gv.at/de/lexicon/H/Seite.991498",
@@ -2068,17 +2086,23 @@ body.dark .kv-badge-none{background:rgba(255,255,255,.06);color:#666;border-colo
    ],
    "szFreigrenze": [
     "https://ris.bka.gv.at/Dokumente/Bundesnormen/NOR40274896/NOR40274896.rtf"
+   ],
+   "ovt": [
+    "https://ris.bka.gv.at/Dokumente/BgblAuth/BGBLA_2026_I_4/BGBLA_2026_I_4.rtf",
+    "https://www.oesterreich.gv.at/de/Gesetzliche-Neuerungen/Bundesgesetzblatt/estg-ia-666",
+    "https://www.wko.at/steuern/steuerfreiheit-ueberstundenzuschlaege"
+   ],
+   "wkPauschale": [
+    "https://findok.bmf.gv.at/findok/resources/pdf/9ae5f691-bd9e-43d3-9524-de54fd9fa687/122844.pdf"
    ]
   },
   "unverifiedFields": [
    "avBr",
-   "avFull",
-   "ovt",
-   "wkPauschale"
+   "avFull"
   ],
   "note": {
-   "en": "",
-   "de": ""
+   "en": "Overtime-surcharge allowance 2026: the first 15 hours, up to EUR 170 per month (BGBl. I 4/2026; the permanent rule of 10 hours and EUR 120 applies from 2027). Since 2026 the whole holiday-work pay, not only the surcharge, is income-tax-free within the EUR 400 monthly limit of Section 68(1) EStG. The app does not model that yet: it follows the treatment seen on the payslips of the validated sector. Check your own payslips for holiday-work months.",
+   "de": "Freibetrag f\u00fcr \u00dcberstundenzuschl\u00e4ge 2026: die ersten 15 \u00dcberstunden, h\u00f6chstens \u20ac170 pro Monat (BGBl. I Nr. 4/2026; ab 2027 gilt dauerhaft 10 Stunden und \u20ac120). Seit 2026 ist das gesamte Feiertagsarbeitsentgelt, nicht nur der Zuschlag, im Rahmen der \u20ac400-Monatsgrenze des \u00a7 68 Abs 1 EStG lohnsteuerfrei. Die App bildet das noch nicht ab: sie folgt der Behandlung auf den Abrechnungen der gepr\u00fcften Branche. Pr\u00fcfe deine eigenen Abrechnungen f\u00fcr Monate mit Feiertagsarbeit."
   }
  },
  "2027": {
@@ -2146,7 +2170,7 @@ body.dark .kv-badge-none{background:rgba(255,255,255,.06);color:#666;border-colo
   "szRate": 0.06,
   "szFreigrenze": 2675,
   "wkPauschale": 132,
-  "sourcesChecked": "2026-11-20",
+  "sourcesChecked": "2026-11-27",
   "sources": {
    "brackets": [
     "https://www.ris.bka.gv.at/Dokumente/BgblAuth/BGBLA_2026_II_260/BGBLA_2026_II_260.html",
@@ -2160,19 +2184,24 @@ body.dark .kv-badge-none{background:rgba(255,255,255,.06);color:#666;border-colo
    ],
    "szFreigrenze": [
     "https://www.ris.bka.gv.at/Dokumente/BgblAuth/BGBLA_2026_II_260/BGBLA_2026_II_260.html"
+   ],
+   "ovt": [
+    "https://www.ris.bka.gv.at/Dokumente/Bundesnormen/NOR40275481/NOR40275481.pdf",
+    "https://www.oesterreich.gv.at/de/Gesetzliche-Neuerungen/Bundesgesetzblatt/estg-ia-666"
+   ],
+   "wkPauschale": [
+    "https://findok.bmf.gv.at/findok/resources/pdf/9ae5f691-bd9e-43d3-9524-de54fd9fa687/122844.pdf"
    ]
   },
   "unverifiedFields": [
    "hbgl",
    "avBr",
    "avFull",
-   "ovt",
    "szFreibetrag",
-   "szRate",
-   "wkPauschale"
+   "szRate"
   ],
   "note": {
-   "en": "Provisional values (checked 2026-11-19). The tax tariff and the commuter tax credit match the 2027 inflation adjustment regulation (BGBl. II 260/2026). The social-insurance values for 2027 are projected: payroll newsletters and the press report them as published by the health insurance fund, but the official Federal Law Gazette publication was still pending. The unemployment-insurance steps in this table apply to employments that already existed on 31 Dec 2026. For employments starting on or after 1 Jan 2027, reports give 1.00% up to 2,327, 2.00% up to 2,539 and 2.95% above. The app has no setting for the start of employment, so new 2027 employments are not modelled correctly.",
+   "en": "Provisional values (checked 2026-11-27). The tax tariff and the commuter tax credit match the 2027 inflation adjustment regulation (BGBl. II 260/2026). The social-insurance values for 2027 are projected: payroll newsletters and the press report them as published by the health insurance fund, but the official Federal Law Gazette publication was still pending. The unemployment-insurance steps in this table apply to employments that already existed on 31 Dec 2026. For employments starting on or after 1 Jan 2027, reports give 1.00% up to 2,327, 2.00% up to 2,539 and 2.95% above. The app has no setting for the start of employment, so new 2027 employments are not modelled correctly.",
    "de": "Vorl\u00e4ufige Werte (gepr\u00fcft 2026-11-19). Der Steuertarif und der Verkehrsabsetzbetrag stimmen mit der Inflationsanpassungsverordnung 2027 (BGBl. II 260/2026) \u00fcberein. Die Sozialversicherungswerte 2027 sind voraussichtlich: Lohnverrechnungs-Newsletter und Presse berichten sie als von der Gesundheitskasse ver\u00f6ffentlicht, die offizielle Kundmachung im Bundesgesetzblatt stand aber noch aus. Die Stufen der Arbeitslosenversicherung in dieser Tabelle gelten f\u00fcr Dienstverh\u00e4ltnisse, die am 31.12.2026 bereits bestanden. F\u00fcr Dienstverh\u00e4ltnisse ab 1.1.2027 berichten die Quellen 1,00 % bis 2.327, 2,00 % bis 2.539 und 2,95 % dar\u00fcber. Die App hat keine Einstellung f\u00fcr den Beginn des Dienstverh\u00e4ltnisses, neue Dienstverh\u00e4ltnisse 2027 werden daher nicht korrekt abgebildet."
   }
  }
@@ -2320,6 +2349,11 @@ function getSettings(){
 // This is the single read-path the calc engine should use — never read KV_TEMPLATES
 // directly from calcSalary/calcEarnedSupplements, always go through this function so
 // the "no template selected" case stays correct.
+function getKVKey(){
+  if(CALC_CTX) return CALC_CTX.kvKey;
+  var el=document.getElementById('kv-preset');return el?el.value:'';
+}
+
 function getActiveKVRules(){
   var key;
   if(CALC_CTX) key=CALC_CTX.kvKey;
@@ -2496,7 +2530,7 @@ var RATES=(function(){
   });
   return out;
 })();
-var VAB=496, OVT={hours:15,cap:200}, PENDLER_EURO_KM=6, RATES_YEAR=2026, RATES_REQ=2026;
+var VAB=496, OVT={hours:15,cap:170}, PENDLER_EURO_KM=6, RATES_YEAR=2026, RATES_REQ=2026;
 var SZ_FREIBETRAG=620, SZ_RATE=0.06, SZ_FREIGRENZE=2615, WK_PAUSCHALE=132;
 function useRates(y){
   var ys=Object.keys(RATES).map(Number).sort();
@@ -2516,6 +2550,25 @@ function calcSVMonthly(monthlyGross, wbfRate){
   var av=capped*avRate(monthlyGross);
   var total=capped*SV_KV+capped*SV_PV+av+capped*SV_AK+capped*wbf;
   return {kv:capped*SV_KV,pv:capped*SV_PV,av:av,ak:capped*SV_AK,wbf:capped*wbf,total:total,capped:monthlyGross>SV_CAP_MONTHLY};
+}
+
+// Step-by-step twin of calcLohnsteuerAnnual for the audit view: same rules, same order of operations, but it returns every figure.
+// tests/audit_test.js proves .tax equals calcLohnsteuerAnnual exactly; calcLohnsteuerAnnual itself is untouched.
+function lstBreakdown(annualTaxableAfterSV, pendler, fambonus, pendlerEuro){
+  var wk=WK_PAUSCHALE, adj=annualTaxableAfterSV-(pendler||0)-wk;
+  var o={annualBase:annualTaxableAfterSV,pendler:pendler||0,wk:wk,adj:adj,bands:[],tariff:0,vab:VAB,afterVab:0,fambonus:fambonus||0,afterFam:0,pendlerEuro:pendlerEuro||0,tax:0};
+  if(adj<=0) return o;
+  BRACKETS.forEach(function(b){
+    if(adj>b.from){
+      var top=b.to===Infinity?adj:b.to, part=Math.max(0,Math.min(adj,top)-b.from);
+      o.bands.push({from:b.from,to:b.to,rate:b.rate,part:part,tax:part*b.rate});
+      o.tariff+=part*b.rate;
+    }
+  });
+  var x=Math.max(0,o.tariff-VAB);o.afterVab=x;
+  x=Math.max(0,x-(fambonus||0));o.afterFam=x;
+  x=Math.max(0,x-(pendlerEuro||0));o.tax=x;
+  return o;
 }
 
 function lstA(annualBase){var c=getCommute();return calcLohnsteuerAnnual(annualBase,c.pendler,c.fambonus,c.pendlerEuro);}
@@ -2555,7 +2608,7 @@ function calcSonderzahlung(base, wbfRate){
 }
 
 // §68 Abs 2 EStG: Ueberstundenzuschlag LSt-free up to 50% of Grundlohn for the first 10 OT hours, max EUR 120/month
-// (2026 temporary rule: first 15 hours, max EUR 200 - secondary source). Payslips 'UStd. Zuschl. 100 % (§ 68/2)' show
+// (2026 temporary rule: first 15 hours, max EUR 170 - RIS BGBl. I 4/2026, checked 2026-11-27; rates.json holds the values). Payslips 'UStd. Zuschl. 100 % (§ 68/2)' show
 // exactly 50% of the Zuschlag as '§ 68 frei'.
 function ovtLStFree(year,suppl,hours){
   var capH=OVT.hours, capE=OVT.cap;
@@ -2905,6 +2958,142 @@ function getAZGViolations(){
     if(restH>0&&restH<11) violations[kCur]={restH:restH.toFixed(1),prevKey:kPrev};
   }
   return violations;
+}
+// ═══ CALCULATION AUDIT: builds the lines of the audit view for one month ═══
+// Every amount comes from the same functions the net uses (calcSalary, calcEarnedSupplements, calcSVMonthly, lstBreakdown, calcSonderzahlung);
+// nothing is recalculated here. tests/audit_test.js checks that the lines add up to calcSalary's gross, SV, tax and net.
+// Status of a line:
+//   verified     matches real payslips: only sector gesundheit_rt, year 2026 (SV, income tax and net to the cent, given the payslip's own gross)
+//   official     value or rule from an official source (RIS, BMF, sozialversicherung.gv.at, WKO) recorded in rates.json, not payslip-tested here
+//   estimated    modelled from one payslip or an assumption, not validated end to end
+//   provisional  announced or projected values that are not yet officially promulgated (rates status 'provisional')
+//   unverified   no source and no payslip
+//   input        a number you entered
+//   notmodelled  the app does not calculate this
+var AUDIT_STATUSES=['verified','official','estimated','provisional','unverified','input','notmodelled'];
+
+function auditMonth(year,month){
+  var prev=RATES_REQ;useRates(year);
+  try{return _auditMonth(year,month);}finally{useRates(prev);}
+}
+
+function _auditMonth(year,month){
+  var r=calcSalary(year,month),s=getSettings(),rules=getActiveKVRules(),kvKey=getKVKey(),R=RATES[RATES_YEAR],c=getCommute();
+  var validated=(kvKey==='gesundheit_rt'&&year===2026),provisional=(R.status==='provisional');
+  var pm=month?month-1:11,py=month?year:year-1,ps=calcEarnedSupplements(py,pm);
+  var kvName=(kvKey&&KV_TEMPLATES[kvKey])?KV_TEMPLATES[kvKey].name:'';
+  var stPay=(kvKey==='gesundheit_rt')?'estimated':'unverified';              // how shifts become supplements: not validated for any sector
+  var groups=[],counts={};AUDIT_STATUSES.forEach(function(k){counts[k]=0;});
+  function G(id,title,total){var g={id:id,title:title,lines:[],total:total||null};groups.push(g);return g;}
+  function L(g,id,label,amount,rule,status,hours){counts[status]++;g.lines.push({id:id,label:label,amount:amount,hours:hours==null?null:hours,rule:rule,status:status});}
+  function auPct(x){var v=Math.round(x*10000)/100;return v+'%';}
+
+  // 1 pay components ----------------------------------------------------------------------
+  var nightA=r.shiftA+r.lateNightA, midP=r.middleP+r.sameMonthMiddleP, latP=r.lateP+r.sameMonthLateP;
+  var holBase=ps.holExtraBase||0, holSup=ps.holExtraSuppl||0, holSame=r.sameMonthHolSuppl||0;
+  var payTotal=r.base+nightA+midP+latP+holBase+holSup+holSame+r.leavePay+r.callinP+r.rufPay+s.hazard;
+  var gPay=G('pay',bi('Pay for this month','Bez\u00fcge dieses Monats'),{label:bi('Total pay before levy','Summe Bez\u00fcge vor Umlage'),amount:payTotal});
+  L(gPay,'base',bi('Base salary','Grundgehalt'),r.base,bi('The grade or salary you entered.','Die eingegebene Einstufung bzw. das Gehalt.'),'input');
+  if(nightA) L(gPay,'night',bi('Night allowance','Nachtzulage'),nightA,bi(Math.round(rules.nightAllowancePct*100)+'% of the hourly rate \u00d7 night hours, paid in the same month.',Math.round(rules.nightAllowancePct*100)+' % des Stundensatzes \u00d7 Nachtstunden, im selben Monat ausgezahlt.'),stPay,r.nightH+r.lateNightH);
+  if(midP) L(gPay,'middle',bi('Middle-shift supplement','Mittelzulage'),midP,bi('Flat monthly amount \u00f7 8 = hourly rate \u00d7 paid hours'+(rules.deferSupplements?'; paid in the month after the shifts.':'; paid in the same month.'),'Monatspauschale \u00f7 8 = Stundensatz \u00d7 bezahlte Stunden'+(rules.deferSupplements?'; im Folgemonat ausgezahlt.':'; im selben Monat ausgezahlt.')),stPay);
+  if(latP) L(gPay,'late',bi('Late-shift supplement','Sp\u00e4tzulage'),latP,bi('Flat monthly amount \u00f7 8 = hourly rate \u00d7 paid hours'+(rules.deferSupplements?'; paid in the month after the shifts.':'; paid in the same month.'),'Monatspauschale \u00f7 8 = Stundensatz \u00d7 bezahlte Stunden'+(rules.deferSupplements?'; im Folgemonat ausgezahlt.':'; im selben Monat ausgezahlt.')),stPay);
+  if(holBase) L(gPay,'holbase',bi('Holiday work: base part','Feiertagsarbeit: Grundverg\u00fctung'),holBase,bi('Hours worked on public holidays \u00d7 hourly rate, paid in the month after.','Feiertagsstunden \u00d7 Stundensatz, im Folgemonat ausgezahlt.'),stPay,ps.holH);
+  if(holSup) L(gPay,'holsuppl',bi('Holiday work: surcharge','Feiertagsarbeit: Zuschlag'),holSup,bi('The second 100% on top of the base part, paid in the month after.','Der zweite 100-%-Teil zus\u00e4tzlich zur Grundverg\u00fctung, im Folgemonat ausgezahlt.'),stPay);
+  if(holSame) L(gPay,'holsame',bi('Holiday surcharge (same month)','Feiertagszuschlag (selber Monat)'),holSame,bi('50% of the hourly rate \u00d7 holiday hours, paid in the same month (this sector\'s rule).','50 % des Stundensatzes \u00d7 Feiertagsstunden, im selben Monat (Regel dieser Branche).'),stPay);
+  if(r.callinP) L(gPay,'callin',bi('Call-in (normal day)','Rufeinsatz (normaler Tag)'),r.callinP,bi('Hourly rate \u00d7 your call-in factor \u00d7 paid hours.','Stundensatz \u00d7 dein Rufeinsatz-Faktor \u00d7 bezahlte Stunden.'),stPay,r.callinH);
+  if(r.rufPay) L(gPay,'ruf',bi('Standby (Rufbereitschaft)','Rufbereitschaft'),r.rufPay,s.rufSVBase?bi('Rate \u00d7 hours; counted in the social-insurance base and in income tax.','Satz \u00d7 Stunden; in der SV-Basis und in der Lohnsteuer enthalten.'):bi('Rate \u00d7 hours. Your setting leaves it out of the social-insurance base, and the app then also leaves it out of income tax. Doubtful: standby pay is normally taxable.','Satz \u00d7 Stunden. Deine Einstellung l\u00e4sst es aus der SV-Basis weg, die App l\u00e4sst es dann auch bei der Lohnsteuer weg. Fraglich: Rufbereitschaft ist normalerweise steuerpflichtig.'),s.rufSVBase?stPay:'unverified',r.rufH);
+  if(s.hazard) L(gPay,'hazard',bi('Hazard allowance','Gefahrenzulage'),s.hazard,bi('Amount you entered; subject to social insurance, income-tax-free under Section 68(1) EStG. The EUR 400 monthly limit is not checked.','Von dir eingegebener Betrag; SV-pflichtig, lohnsteuerfrei nach \u00a7 68 Abs 1 EStG. Die Grenze von \u20ac400 pro Monat wird nicht gepr\u00fcft.'),'input');
+  var gLevy=G('levy',bi('Works-council levy and corrections','Betriebsratsumlage und Korrekturen'),{label:bi('Gross used for the net','Brutto f\u00fcr das Netto'),amount:r.gross});
+  if(r.br) L(gLevy,'br',bi('Works-council levy','Betriebsratsumlage'),-r.br,bi('Your rate \u00d7 base salary only.','Dein Satz \u00d7 nur das Grundgehalt.'),validated?'verified':'estimated');
+  if(r.corr) L(gLevy,'corr',bi('Correction from earlier months','Korrektur aus Vormonaten'),r.corr,bi('Amount you entered; its SV and tax are shown separately below.','Von dir eingegebener Betrag; SV und Steuer daf\u00fcr stehen unten gesondert.'),'input');
+
+  // 2 hours ---------------------------------------------------------------------------------
+  var gHours=G('hours',bi('Hours the app counted','Von der App gez\u00e4hlte Stunden'));
+  var hoursRule=bi('Paid hours = shift length minus an unpaid break of '+rules.breakDeductionMin+' min for shifts of 6 h or more.','Bezahlte Stunden = Dienstl\u00e4nge minus unbezahlte Pause von '+rules.breakDeductionMin+' Min. bei Diensten ab 6 Stunden.');
+  if(r.nightH+r.lateNightH) L(gHours,'h_night',bi('Night hours','Nachtstunden'),null,hoursRule,stPay,r.nightH+r.lateNightH);
+  if(r.rufH) L(gHours,'h_ruf',bi('Standby hours','Bereitschaftsstunden'),null,'',stPay,r.rufH);
+  if(r.callinH||r.callinHolH) L(gHours,'h_callin',bi('Call-in hours (holiday call-ins included)','Rufeinsatz-Stunden (inkl. Feiertag)'),null,'',stPay,r.callinH+r.callinHolH);
+  if(ps.holH) L(gHours,'h_hol',bi('Holiday hours of the previous month (paid now)','Feiertagsstunden des Vormonats (jetzt bezahlt)'),null,'',stPay,ps.holH);
+  if(r.earnedHolH) L(gHours,'h_hol_next',bi('Holiday hours earned this month (paid next month)','Feiertagsstunden dieses Monats (Auszahlung im Folgemonat)'),null,'',stPay,r.earnedHolH);
+
+  // 3 what is not income-tax-relevant --------------------------------------------------------
+  var e1=(rules.nightLStFree===false)?0:nightA, holTaxable=holSupplLStTaxable(ps,year), e2=holSup-holTaxable, e3=holSame, e4=s.hazard;
+  var exempt=e1+e2+e3+e4;
+  var gFree=G('free',bi('Social insurance applies, income tax does not (Section 68 EStG)','SV-pflichtig, aber lohnsteuerfrei (\u00a7 68 EStG)'),{label:bi('Total tax-free part','Summe lohnsteuerfreier Teil'),amount:exempt});
+  if(e1) L(gFree,'f_night',bi('Night allowance','Nachtzulage'),e1,bi('Treated as income-tax-free under Section 68(1); assumed, unverified for this sector.','Als lohnsteuerfrei nach \u00a7 68 Abs 1 behandelt; angenommen, f\u00fcr diese Branche ungepr\u00fcft.'),'unverified');
+  else if(nightA) L(gFree,'f_night',bi('Night allowance is taxable here','Nachtzulage ist hier steuerpflichtig'),0,bi('In this sector the allowance appeared as taxable on a real payslip.','In dieser Branche war die Zulage auf einer echten Abrechnung steuerpflichtig.'),kvKey==='gesundheit_rt'?'estimated':'unverified');
+  if(holSup||holTaxable){
+    var ovtRule=(rules.holSupplLStMode==='ot68_2')
+      ?bi('Only 50% of the surcharge is free (Section 68(2): first '+OVT.hours+' hours, at most EUR '+OVT.cap+' per month; as seen on payslips). Since 2026 the law also frees the whole holiday pay within EUR 400 (Section 68(1)); not modelled.','Nur 50 % des Zuschlags sind frei (\u00a7 68 Abs 2: erste '+OVT.hours+' Stunden, h\u00f6chstens \u20ac'+OVT.cap+' pro Monat; wie auf Abrechnungen gesehen). Seit 2026 stellt das Gesetz auch das gesamte Feiertagsarbeitsentgelt bis \u20ac400 frei (\u00a7 68 Abs 1); nicht abgebildet.')
+      :bi('Treated as fully income-tax-free; assumed, unverified for this sector.','Als voll lohnsteuerfrei behandelt; angenommen, f\u00fcr diese Branche ungepr\u00fcft.');
+    L(gFree,'f_hol',bi('Holiday surcharge, free part','Feiertagszuschlag, freier Teil'),e2,ovtRule,(rules.holSupplLStMode==='ot68_2'&&kvKey==='gesundheit_rt')?'estimated':'unverified');
+  }
+  if(e3) L(gFree,'f_holsame',bi('Holiday surcharge (same month)','Feiertagszuschlag (selber Monat)'),e3,bi('Treated as income-tax-free; assumed, unverified for this sector.','Als lohnsteuerfrei behandelt; angenommen, f\u00fcr diese Branche ungepr\u00fcft.'),'unverified');
+  if(e4) L(gFree,'f_hazard',bi('Hazard allowance','Gefahrenzulage'),e4,bi('Section 68(1) EStG.','\u00a7 68 Abs 1 EStG.'),'official');
+
+  // 4 social insurance ------------------------------------------------------------------------
+  var svBase=Math.min(r.taxable,SV_CAP_MONTHLY),sv=r.svM;
+  var avLast=SV_AV_BRACKETS[SV_AV_BRACKETS.length-1].upTo;
+  var stAv=provisional?'provisional':(r.taxable>avLast?(validated?'verified':'estimated'):'unverified');
+  var stShare=(year===2026)?'verified':'estimated';
+  var gSV=G('sv',bi('Social insurance (SV)','Sozialversicherung (SV)'),{label:bi('Total SV','Summe SV'),amount:sv.total});
+  L(gSV,'sv_base',bi('SV base','SV-Basis'),svBase,bi('All pay above, capped at the monthly maximum of EUR '+SV_CAP_MONTHLY+(sv.capped?' (cap reached).':'.'),'Alle Bez\u00fcge oben, begrenzt auf die Monatsh\u00f6chstgrundlage von \u20ac'+SV_CAP_MONTHLY+(sv.capped?' (Grenze erreicht).':'.')),provisional?'provisional':'official');
+  L(gSV,'sv_kv',bi('Health insurance','Krankenversicherung'),sv.kv,bi('Employee share of the SV base.','Dienstnehmeranteil an der SV-Basis.')+' '+auPct(svBase?sv.kv/svBase:0),stShare);
+  L(gSV,'sv_pv',bi('Pension insurance','Pensionsversicherung'),sv.pv,bi('Employee share of the SV base.','Dienstnehmeranteil an der SV-Basis.')+' '+auPct(svBase?sv.pv/svBase:0),stShare);
+  L(gSV,'sv_av',bi('Unemployment insurance','Arbeitslosenversicherung'),sv.av,bi('Reduced steps for low income apply to the whole base; rate here: ','Erm\u00e4\u00dfigte Stufen bei niedrigem Einkommen gelten f\u00fcr die gesamte Basis; Satz hier: ')+auPct(svBase?sv.av/svBase:0)+(year>=2027?bi('. This is the rate for employments that already existed on 31 Dec 2026.','. Das ist der Satz f\u00fcr Dienstverh\u00e4ltnisse, die am 31.12.2026 schon bestanden.'):''),stAv);
+  L(gSV,'sv_ak',bi('Chamber of Labour levy (AK)','Arbeiterkammerumlage (AK)'),sv.ak,bi('Employee share of the SV base.','Dienstnehmeranteil an der SV-Basis.')+' '+auPct(svBase?sv.ak/svBase:0),stShare);
+  L(gSV,'sv_wbf',bi('Housing subsidy contribution (WBF)','Wohnbauf\u00f6rderungsbeitrag (WBF)'),sv.wbf,bi('Your setting.','Deine Einstellung.')+' '+auPct(svBase?sv.wbf/svBase:0),'input');
+  if(r.corrSV) L(gSV,'sv_corr',bi('SV on the correction','SV auf die Korrektur'),r.corrSV,bi('Extra SV caused by the correction amount, in the month paid.','Zus\u00e4tzliche SV durch den Korrekturbetrag, im Zahlungsmonat.'),'estimated');
+
+  // 5 income tax ------------------------------------------------------------------------------
+  var annualBase=r.lstTaxable*12-sv.total*12, B=lstBreakdown(annualBase,c.pendler,c.fambonus,c.pendlerEuro);
+  var stTax=provisional?'provisional':(validated?'verified':'official');
+  var gTax=G('tax',bi('Income tax (Lohnsteuer)','Lohnsteuer'),{label:bi('Income tax this month','Lohnsteuer dieses Monats'),amount:B.tax/12});
+  L(gTax,'t_lst',bi('Income-tax-relevant pay','Lohnsteuerpflichtige Bez\u00fcge'),r.lstTaxable,bi('SV base minus the tax-free part above (plus standby pay only if it is in the SV base).','SV-Basis minus lohnsteuerfreier Teil (Rufbereitschaft nur, wenn sie in der SV-Basis ist).'),stPay);
+  L(gTax,'t_sv',bi('minus SV actually paid','minus tats\u00e4chlich bezahlte SV'),-sv.total,bi('Section 66 EStG: the SV paid is deducted, not a recalculated amount.','\u00a7 66 EStG: abgezogen wird die tats\u00e4chlich bezahlte SV.'),stTax);
+  L(gTax,'t_year',bi('Annualised tax base (\u00d7 12)','Hochgerechnete Steuerbasis (\u00d7 12)'),annualBase,bi('The month is projected to a full year, as payroll does.','Der Monat wird wie in der Lohnverrechnung auf ein Jahr hochgerechnet.'),stTax);
+  if(B.pendler) L(gTax,'t_pend',bi('minus commuter allowance','minus Pendlerpauschale'),-B.pendler,bi('Annual amount you entered in the Tax tab.','Jahresbetrag, den du im Steuer-Tab eingegeben hast.'),'input');
+  L(gTax,'t_wk',bi('minus allowance for work expenses','minus Werbungskostenpauschale'),-B.wk,bi('Section 16(3) EStG, EUR '+B.wk+' per year.','\u00a7 16 Abs 3 EStG, \u20ac'+B.wk+' pro Jahr.'),'official');
+  B.bands.forEach(function(b,i){L(gTax,'t_band'+i,bi('Tariff band ','Tarifstufe ')+'\u20ac'+b.from+(b.to===Infinity?'+':' \u2013 \u20ac'+b.to),b.tax,bi('Rate ','Satz ')+auPct(b.rate)+bi(' on EUR ',' auf \u20ac')+(Math.round(b.part*100)/100),stTax);});
+  L(gTax,'t_vab',bi('minus commuter tax credit (Verkehrsabsetzbetrag)','minus Verkehrsabsetzbetrag'),-Math.min(B.vab,B.tariff),bi('Section 33(5) EStG, EUR '+B.vab+' per year.','\u00a7 33 Abs 5 EStG, \u20ac'+B.vab+' pro Jahr.'),'official');
+  if(B.fambonus) L(gTax,'t_fam',bi('minus family bonus','minus Familienbonus'),-(B.afterVab-B.afterFam),bi('Annual amount you entered.','Von dir eingegebener Jahresbetrag.'),'input');
+  if(B.pendlerEuro) L(gTax,'t_peuro',bi('minus commuter euro (Pendlereuro)','minus Pendlereuro'),-(B.afterFam-B.tax),bi('Only together with a commuter allowance.','Nur zusammen mit einer Pendlerpauschale.'),'official');
+  L(gTax,'t_month',bi('Annual tax \u00f7 12','Jahressteuer \u00f7 12'),B.tax/12,bi('This is the tax withheld this month.','Das ist die in diesem Monat einbehaltene Steuer.'),stTax);
+  if(r.corrTax) L(gTax,'t_corr',bi('Tax on the correction','Steuer auf die Korrektur'),r.corrTax,bi('Correction minus its SV, taxed at the marginal rate.','Korrektur minus deren SV, mit dem Grenzsteuersatz besteuert.'),'estimated');
+
+  // 6 net --------------------------------------------------------------------------------------
+  var stNet=provisional?'provisional':(validated?'verified':'estimated');
+  var gNet=G('net',bi('Net','Netto'),{label:bi('Estimated net','Gesch\u00e4tztes Netto'),amount:r.net});
+  L(gNet,'n_gross',bi('Gross','Brutto'),_c2(r.gross),bi('Rounded to cents like a payslip line.','Wie eine Abrechnungszeile auf Cent gerundet.'),stNet);
+  L(gNet,'n_sv',bi('minus SV','minus SV'),-_c2(sv.total),'',stNet);
+  L(gNet,'n_lst',bi('minus income tax','minus Lohnsteuer'),-_c2(r.lst),'',stNet);
+  if(r.corrSV) L(gNet,'n_csv',bi('minus SV on correction','minus SV auf Korrektur'),-r.corrSV,'',stNet);
+  if(r.corrTax) L(gNet,'n_ctax',bi('minus tax on correction','minus Steuer auf Korrektur'),-r.corrTax,'',stNet);
+  L(gNet,'n_net',bi('Net','Netto'),r.net,bi('Each line is rounded to cents first and the net is their difference; this reproduced 4 of 4 real payslips. Supplement lines are summed unrounded, which is unverified.','Jede Zeile wird zuerst auf Cent gerundet, das Netto ist ihre Differenz; das stimmte bei 4 von 4 echten Abrechnungen. Zulagenzeilen werden ungerundet addiert, das ist ungepr\u00fcft.'),stNet);
+
+  // 7 one 13th/14th salary payment (an estimate; not part of the month's net) -------------------
+  var szN=s.salaryModel===14?2:(s.salaryModel===13?1:0);
+  if(szN){
+    var sz=calcSonderzahlung(r.base,s.wbfRate);
+    var stSz=provisional?'provisional':(validated?'verified':'official');
+    var gSz=G('bonus',bi('13th/14th salary (one payment; not part of this month\'s net)','13./14. Gehalt (eine Zahlung; nicht im Netto dieses Monats)'),{label:bi('Net of one payment','Netto einer Zahlung'),amount:sz.net});
+    L(gSz,'z_gross',bi('Gross','Brutto'),sz.gross,bi('Estimated from the base salary; the app has '+szN+' payment'+(szN>1?'s':'')+' a year in your model.','Aus dem Grundgehalt gesch\u00e4tzt; in deinem Modell gibt es '+szN+' Zahlung'+(szN>1?'en':'')+' pro Jahr.'),'estimated');
+    L(gSz,'z_sv',bi('minus SV','minus SV'),-sz.sv,bi('Health, pension and unemployment only; no AK levy, no WBF.','Nur Kranken-, Pensions- und Arbeitslosenversicherung; keine AK-Umlage, kein WBF.'),stSz);
+    L(gSz,'z_lst',bi('minus income tax','minus Lohnsteuer'),-sz.lst,bi('Section 67(1) EStG: after SV, the first EUR '+SZ_FREIBETRAG+' stay free, the rest is taxed at '+auPct(SZ_RATE)+'.','\u00a7 67 Abs 1 EStG: nach SV bleiben die ersten \u20ac'+SZ_FREIBETRAG+' frei, der Rest wird mit '+auPct(SZ_RATE)+' besteuert.'),stSz);
+  }
+
+  // 8 what the app does not calculate -------------------------------------------------------------
+  var nm=[
+    bi('Part-time overtime (Mehrarbeit) and its surcharge.','Mehrarbeit (Teilzeit) und ihr Zuschlag.'),
+    bi('The cap at one sixth of the annual pay (Jahressechstel) for 13th/14th salary, and the 27% and 35.75% bands above it.','Die Grenze des Jahressechstels f\u00fcr das 13./14. Gehalt und die S\u00e4tze von 27 % und 35,75 % dar\u00fcber.'),
+    bi('Rounding of each supplement line (they are summed unrounded).','Rundung jeder Zulagenzeile (sie werden ungerundet addiert).'),
+    bi('Pay for leave days based on the average of supplements (Ausfallsentgelt).','Urlaubsentgelt mit Durchschnitt der Zulagen (Ausfallsentgelt).'),
+    bi('Since 2026: the whole holiday-work pay is income-tax-free within EUR 400 (Section 68(1) EStG). The app follows the treatment seen on the validated sector\'s payslips instead.','Seit 2026: das gesamte Feiertagsarbeitsentgelt ist bis \u20ac400 lohnsteuerfrei (\u00a7 68 Abs 1 EStG). Die App folgt stattdessen der Behandlung auf den Abrechnungen der gepr\u00fcften Branche.')];
+  if(year>=2027) nm.push(bi('Unemployment-insurance rates for employments that start on or after 1 Jan 2027 (the app has no start-of-employment setting).','Arbeitslosenversicherung f\u00fcr Dienstverh\u00e4ltnisse ab 1.1.2027 (die App hat keine Eingabe f\u00fcr den Beginn des Dienstverh\u00e4ltnisses).'));
+  nm.forEach(function(){counts.notmodelled++;});
+
+  return {year:year,month:month,kvKey:kvKey,kvName:kvName,validated:validated,provisional:provisional,net:r.net,groups:groups,counts:counts,notModelled:nm,
+    checks:{payTotal:payTotal,gross:r.gross,svBase:svBase,exempt:exempt,taxable:r.taxable,lstTaxable:r.lstTaxable,svTotal:sv.total,monthlyTax:B.tax/12,lst:r.lst,net:r.net}};
 }
 // ═══ JOB OFFER COMPARATOR ═══
 function renderJobCompare(){
@@ -6168,6 +6357,7 @@ function openExplain(){
     d.appendChild(ul);b.appendChild(d);
   }
   b.textContent='';
+  renderAudit(document.getElementById('ex-audit'));
   var hourly=+((rules.hourlyDivisor||173.33)*_workFactor()).toFixed(2);
   var nightTxt=rules.nightLStFree===false
     ?bi('taxable for income tax in this sector (verified on a payslip)','lohnsteuerpflichtig in dieser Branche (an einer Abrechnung gepr\u00fcft)')
@@ -6253,6 +6443,51 @@ function openExplain(){
     b.appendChild(box);
   })();
   document.getElementById('explain-overlay').classList.add('open');
+}
+// Calculation audit: the month on screen, line by line, each with its rule and how far it can be trusted.
+function renderAudit(parent){
+  if(!parent) return;
+  parent.textContent='';
+  var a;try{a=auditMonth(currentYear,currentMonth);}catch(e){return;}
+  function auNf(x){return x.toLocaleString('de-DE',{minimumFractionDigits:2,maximumFractionDigits:2});}
+  function auEur(x){return (x<0?'\u2212':'')+'\u20ac '+auNf(Math.abs(x));}
+  var names={verified:bi('verified','gepr\u00fcft'),official:bi('official source','offizielle Quelle'),estimated:bi('estimated','gesch\u00e4tzt'),provisional:bi('provisional','vorl\u00e4ufig'),unverified:bi('unverified','ungepr\u00fcft'),input:bi('your input','deine Eingabe'),notmodelled:bi('not modelled','nicht abgebildet')};
+  function badge(st){var s=document.createElement('span');s.className='aud-badge aud-'+st;s.textContent=names[st];return s;}
+  var mname=new Date(a.year,a.month,1).toLocaleString(getLang()==='de'?'de-AT':'en-GB',{month:'long'});
+  var d=document.createElement('details');d.id='audit-box';d.style.margin='0 0 10px';
+  var sm=document.createElement('summary');sm.style.cssText='cursor:pointer;font-weight:600;font-size:12.5px';
+  sm.textContent=bi('Calculation audit for ','Rechenweg f\u00fcr ')+mname+' '+a.year+' \u2014 '+bi('net ','Netto ')+auEur(a.net);d.appendChild(sm);
+  var intro=document.createElement('div');intro.className='aud-intro';
+  intro.textContent=(a.validated
+    ?bi('This sector and year were checked against real payslips: social insurance, income tax and net matched to the cent when the payslip\'s own gross was used. How your shifts become supplements was not checked.','Diese Branche und dieses Jahr wurden an echten Abrechnungen gepr\u00fcft: SV, Lohnsteuer und Netto stimmten auf den Cent, wenn das Brutto der Abrechnung verwendet wurde. Wie aus deinen Diensten Zulagen werden, wurde nicht gepr\u00fcft.')
+    :bi('This sector or year was not checked against real payslips. Treat the figures as an estimate.','Diese Branche oder dieses Jahr wurde nicht an echten Abrechnungen gepr\u00fcft. Die Zahlen sind eine Sch\u00e4tzung.'))
+    +(a.provisional?' '+bi('The rates for '+a.year+' are provisional.','Die Werte f\u00fcr '+a.year+' sind vorl\u00e4ufig.'):'');
+  d.appendChild(intro);
+  var lg=document.createElement('div');lg.className='aud-legend';
+  ['verified','official','estimated','provisional','unverified','input'].forEach(function(st){var b=badge(st);b.style.marginLeft='0';lg.appendChild(b);});
+  d.appendChild(lg);
+  a.groups.forEach(function(g){
+    if(!g.lines.length) return;
+    var gd=document.createElement('details');gd.className='aud-group';gd.setAttribute('data-group',g.id);
+    var gs=document.createElement('summary');var t1=document.createElement('span');t1.textContent=g.title;gs.appendChild(t1);
+    if(g.total){var t2=document.createElement('span');t2.className='aud-tot';t2.textContent=auEur(g.total.amount);gs.appendChild(t2);}
+    gd.appendChild(gs);
+    g.lines.forEach(function(l){
+      var row=document.createElement('div');row.className='aud-row';row.setAttribute('data-line',l.id);
+      var top=document.createElement('div');top.className='aud-top';
+      var lab=document.createElement('span');lab.appendChild(document.createTextNode(l.label));lab.appendChild(badge(l.status));top.appendChild(lab);
+      var am=document.createElement('span');am.className='aud-amt';
+      am.textContent=(l.amount!=null?auEur(l.amount):'')+(l.hours!=null?(l.amount!=null?'  \u00b7  ':'')+(Math.round(l.hours*10)/10)+' h':'');top.appendChild(am);
+      row.appendChild(top);
+      if(l.rule){var ru=document.createElement('div');ru.className='aud-rule';ru.textContent=l.rule;row.appendChild(ru);}
+      gd.appendChild(row);
+    });
+    d.appendChild(gd);
+  });
+  var nd=document.createElement('details');nd.className='aud-group';nd.setAttribute('data-group','notmodelled');
+  var ns=document.createElement('summary');var nt=document.createElement('span');nt.appendChild(document.createTextNode(bi('Not calculated by the app','Von der App nicht berechnet')));nt.appendChild(badge('notmodelled'));ns.appendChild(nt);nd.appendChild(ns);
+  var ul=document.createElement('ul');ul.className='aud-nm';a.notModelled.forEach(function(x){var li=document.createElement('li');li.textContent=x;ul.appendChild(li);});nd.appendChild(ul);d.appendChild(nd);
+  parent.appendChild(d);
 }
 function closeExplain(){var el=document.getElementById('explain-overlay');if(el)el.classList.remove('open');}
 
